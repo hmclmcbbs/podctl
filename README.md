@@ -382,3 +382,38 @@ MIT OR Apache-2.0. See [LICENSE-MIT](LICENSE-MIT) and
 
 Inspired by [LibrePods](https://github.com/kavishdevar/librepods) (GPL-3.0);
 no GPL code is included.
+
+
+## Beyond the basics (implemented)
+
+| Area | Command / interface |
+|---|---|
+| 7.1 virtual surround (HRTF) | `podctl surround on\|off\|status` (PipeWire sofa spatializer) |
+| Crossfeed / balance / mono | `podctl crossfeed [on\|off\|0..80]`, `podctl balance -100..100`, `podctl mono on\|off` |
+| EQ response curve | `podctl eq curve [preset]` (terminal plot, `--json` for points) |
+| EQ editor | `podctl eq edit [preset]` (opens the preset TOML in $EDITOR) |
+| AutoEQ by model | `podctl eq autoeq` (Pro 2 today) |
+| Microphone gain / denoise | `podctl mic-gain 0..200`, `podctl mic-noise on\|off` (RNNoise) |
+| Volume swipe / adaptive volume | `podctl volume-swipe on\|off`, `podctl adaptive-volume on\|off` |
+| Installation doctor | `podctl doctor` |
+| Battery history | `podctl history` (daemon samples changes, <=1/min) |
+| Connection statistics | `podctl stats` |
+| Shell prompt chip | `podctl prompt` |
+| Config validation | `podctl config check` |
+| Per-device settings | `~/.config/podctl/devices/<MAC>.toml` overrides `daemon.toml` |
+| D-Bus control | `org.podctl` / `/org/podctl`: `Status()`, `Call(json)`, `Version` |
+| Raw AAP capture | `PODCTL_DUMP_FRAMES=/tmp/aap.log` before starting the daemon |
+
+## Not possible on Linux (or blocked without a packet capture)
+
+- Firmware updates (Apple's servers + signing).
+- True iCloud multi-device hand-over (Apple cloud); the magic IRK/enc keys
+  are imported and used for auto-connect instead.
+- Lossless / hi-res audio (AirPods A2DP is AAC/SBC at most).
+- Classic multipoint (the AirPods themselves do not support it).
+- Apple hearing test / audiogram calibration (iOS-only flow).
+- Full spatial audio with head tracking (needs the buds' gyro stream and a
+  host renderer — a large protocol project).
+- Spatial audio mode, loud-sound reduction, press-and-hold action, tone on
+  press, hearing-aid mode: the AAP setting ids are not public/known; the
+  `PODCTL_DUMP_FRAMES` capture path exists to find them from a capture.
