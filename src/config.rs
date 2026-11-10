@@ -54,6 +54,10 @@ pub struct Config {
     /// Offer the "AirPods Microphone" source (AAC-ELD over AAP, A2DP keeps
     /// playing in stereo).
     pub mic_source: bool,
+    /// Microphone gain in percent (0..=300) applied to the decoded AAC-ELD.
+    pub mic_gain: u8,
+    /// Denoise the microphone with RNNoise.
+    pub mic_denoise: bool,
     /// Crossfeed (speaker-like stereo) for the output effects.
     pub crossfeed: bool,
     pub crossfeed_strength: u8,
@@ -74,6 +78,8 @@ impl Default for Config {
             eq_preset: String::new(),
             eq_backend: EqBackendChoice::Auto,
             mic_source: true,
+            mic_gain: 100,
+            mic_denoise: false,
             crossfeed: false,
             crossfeed_strength: 30,
             balance: 0,
@@ -150,9 +156,19 @@ fn from_text(text: &str) -> Config {
                     cfg.eq_backend = b;
                 }
             }
+            "mic_gain" => {
+                if let Ok(n) = v.parse::<u8>() {
+                    cfg.mic_gain = n.min(200);
+                }
+            }
             "mic_source" => {
                 if let Some(on) = parse_bool(v) {
                     cfg.mic_source = on;
+                }
+            }
+            "mic_denoise" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.mic_denoise = on;
                 }
             }
             "crossfeed" => {
@@ -204,6 +220,14 @@ pub fn set_eq_preset(preset: &str) -> std::io::Result<()> {
 
 pub fn set_eq_backend(choice: EqBackendChoice) -> std::io::Result<()> {
     set("eq_backend", &format!("\"{}\"", choice.as_str()))
+}
+
+pub fn set_mic_gain(gain: u8) -> std::io::Result<()> {
+    set("mic_gain", &gain.min(200).to_string())
+}
+
+pub fn set_mic_denoise(on: bool) -> std::io::Result<()> {
+    set("mic_denoise", &on.to_string())
 }
 
 pub fn set_crossfeed(on: bool) -> std::io::Result<()> {

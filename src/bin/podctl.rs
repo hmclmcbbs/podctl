@@ -199,6 +199,12 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         Some("mic-source") => {
             return mic_source_cmd(args.get(1).map(String::as_str), out);
         }
+        Some("mic-gain") => {
+            return mic_gain_cmd(args.get(1).map(String::as_str), out);
+        }
+        Some("mic-noise") => {
+            return mic_noise_cmd(args.get(1).map(String::as_str), out);
+        }
         Some("eq") if args.get(1).map(String::as_str) == Some("curve") => {
             return eq_curve_cmd(&args[2..], out);
         }
@@ -1045,6 +1051,64 @@ const SIG_DFL: usize = 0;
 unsafe extern "C" {
     #[link_name = "signal"]
     fn libc_signal(sig: i32, handler: usize) -> usize;
+}
+
+/// `podctl mic-gain [0..200]` — software gain on the decoded mic audio.
+fn mic_gain_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let Some(arg) = arg else {
+        let gain = podctl::config::load().mic_gain;
+        if out.json {
+            Envelope::ok("mic_gain", serde_json::json!({ "gain": gain })).print(out.pretty);
+        } else {
+            println!("microphone gain: {gain}%");
+        }
+        return Ok(exitcode::OK);
+    };
+    let gain: u8 = arg
+        .parse()
+        .ok()
+        .filter(|n| *n <= 200)
+        .ok_or_else(|| CliError::usage(format!("mic-gain: expected 0..200, got '{arg}'")))?;
+    podctl::config::set_mic_gain(gain)
+        .map_err(|e| CliError::new(exitcode::OSERR, format!("mic-gain: {e}")))?;
+    if out.json {
+        Envelope::ok("mic_gain", serde_json::json!({ "gain": gain })).print(out.pretty);
+    } else {
+        println!("microphone gain: {gain}%");
+    }
+    Ok(exitcode::OK)
+}
+
+/// `podctl mic-noise [on|off]` — RNNoise denoising of the mic source.
+fn mic_noise_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let on = match arg {
+        Some("on") | Some("true") | Some("1") => true,
+        Some("off") | Some("false") | Some("0") => false,
+        None => {
+            let on = podctl::config::load().mic_denoise;
+            if out.json {
+                Envelope::ok("mic_noise", serde_json::json!({ "on": on })).print(out.pretty);
+            } else {
+                println!("microphone denoise: {}", if on { "on" } else { "off" });
+            }
+            return Ok(exitcode::OK);
+        }
+        Some(other) => {
+            return Err(CliError::usage(format!(
+                "mic-noise: expected on or off, got '{other}'"
+            )));
+        }
+    };
+    podctl::config::set_mic_denoise(on)
+        .map_err(|e| CliError::new(exitcode::OSERR, format!("mic-noise: {e}")))?;
+    if out.json {
+        Envelope::ok("mic_noise", serde_json::json!({ "on": on })).print(out.pretty);
+    } else {
+        println!("microphone denoise: {}", if on { "on" } else { "off" });
+    }
+    Ok(exitcode::OK)
 }
 
 /// `podctl mic-source on|off` — the AAC-ELD "AirPods Microphone" source.

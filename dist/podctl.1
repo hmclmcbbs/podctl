@@ -66,6 +66,12 @@ and defaults to on.
 Microphone selection. Also kept in
 .IR daemon.toml " (" mic ")."
 .TP
+.BI "mic-gain " "0..200"
+Software gain on the decoded microphone, in percent.
+.TP
+.BI "mic-noise " "on|off"
+RNNoise denoising of the microphone (needs librnnoise).
+.TP
 .BI "mic-source " "on|off"
 Offer the "AirPods Microphone" source (AAC-ELD over AAP, A2DP keeps playing
 in stereo). Needs libfdk-aac and a PipeWire/PulseAudio server. With no

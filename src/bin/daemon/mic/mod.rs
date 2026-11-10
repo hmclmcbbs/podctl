@@ -10,6 +10,7 @@
 //! subscribe`, which keeps the port small without changing what the user sees.
 
 mod fdk;
+mod rnnoise;
 mod source;
 
 pub use source::PipeSource;
@@ -153,6 +154,18 @@ async fn serve(
     decoder: &mut fdk::Decoder,
 ) -> bool {
     let mut consumers = pipe.consumers().await.unwrap_or(0);
+    let mut gain = podctl::config::load().mic_gain;
+    let mut denoise: Option<rnnoise::Denoiser> = if podctl::config::load().mic_denoise {
+        match rnnoise::Denoiser::load() {
+            Ok(d) => Some(d),
+            Err(e) => {
+                warn!("microphone denoise unavailable: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
     let mut streaming = false;
     loop {
         if shutdown.try_recv().is_ok() {
@@ -186,7 +199,21 @@ async fn serve(
                     match decoder.decode(au) {
                         Ok(pcm) => {
                             if consumers > 0 {
-                                pipe.write(pcm);
+                                let cleaned = denoise.as_mut().map(|d| d.process(pcm));
+                                let source: &[i16] = cleaned.as_deref().unwrap_or(pcm);
+                                if gain == 100 {
+                                    pipe.write(source);
+                                } else {
+                                    let scaled: Vec<i16> = source
+                                        .iter()
+                                        .map(|s| {
+                                            ((*s as i32 * gain as i32) / 100)
+                                                .clamp(i16::MIN as i32, i16::MAX as i32)
+                                                as i16
+                                        })
+                                        .collect();
+                                    pipe.write(&scaled);
+                                }
                             }
                             decoded += 1;
                         }
@@ -199,6 +226,16 @@ async fn serve(
             }
             _ = tokio::time::sleep(TICK) => {
                 consumers = pipe.consumers().await.unwrap_or(0);
+                let cfg = podctl::config::load();
+                gain = cfg.mic_gain;
+                match (cfg.mic_denoise, denoise.is_some()) {
+                    (true, false) => match rnnoise::Denoiser::load() {
+                        Ok(d) => denoise = Some(d),
+                        Err(e) => warn!("microphone denoise unavailable: {e}"),
+                    },
+                    (false, true) => denoise = None,
+                    _ => {}
+                }
             }
         }
     }

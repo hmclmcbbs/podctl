@@ -75,6 +75,8 @@ pub fn print_verb(verb: &str) -> i32 {
         "ear" => EAR,
         "mic" => MIC,
         "mic-source" => MIC_SOURCE,
+        "mic-gain" => MIC_GAIN,
+        "mic-noise" => MIC_NOISE,
         "loud-reduction" => LOUD,
         "press" => PRESS,
         "tone-on-press" => TONE,
@@ -881,4 +883,24 @@ podctl mono — downmix both channels to mono
 
     podctl mono on
     podctl mono off
+";
+
+const MIC_GAIN: &str = "\
+podctl mic-gain — software gain on the decoded microphone (0..200 %)
+
+Applied by the microphone supervisor to the AAC-ELD stream before it is
+written to the source. 100 % is unity.
+
+    podctl mic-gain          show the current gain
+    podctl mic-gain 150
+";
+
+const MIC_NOISE: &str = "\
+podctl mic-noise — RNNoise denoising of the microphone
+
+Runs RNNoise on each 480-sample frame. Needs librnnoise; without it the mic
+keeps working and the daemon logs that denoising is unavailable.
+
+    podctl mic-noise on
+    podctl mic-noise off
 ";

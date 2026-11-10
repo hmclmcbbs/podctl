@@ -172,6 +172,8 @@ pub const COMMANDS: &[Cmd] = &[
         "how much noise Adaptive lets in", Ready),
     cmd!("chime", &["chime-volume"], BUDS, &[req("0..100", &[])], &[],
         "volume of the bud's tones", Ready),
+    cmd!("mic-gain", &[], BUDS, &[opt("0..200", &[])], &[], "microphone gain %", Ready),
+    cmd!("mic-noise", &[], BUDS, &[opt("on|off", ON_OFF)], &[], "RNNoise microphone denoise", Ready),
     cmd!("volume-swipe", &["swipe"], BUDS, &[req("on|off", ON_OFF)], &[],
         "stem volume swipe", Ready),
     cmd!("adaptive-volume", &["vol-adaptive"], BUDS, &[req("on|off", ON_OFF)], &[],
