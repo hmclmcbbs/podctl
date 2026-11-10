@@ -118,14 +118,62 @@ pub fn path() -> PathBuf {
 /// Read fresh every time it is needed: the file is small, and a change
 /// then takes effect without restarting the daemon.
 pub fn load() -> Config {
-    let Ok(text) = std::fs::read_to_string(path()) else {
-        return Config::default();
-    };
-    from_text(&text)
+    let mut cfg = Config::default();
+    if let Ok(text) = std::fs::read_to_string(path()) {
+        apply_text(&mut cfg, &text);
+    }
+    // A per-device file overrides the base for the last connected pair.
+    if let Some(mac) = active_mac()
+        && let Ok(text) = std::fs::read_to_string(device_path(&mac))
+    {
+        apply_text(&mut cfg, &text);
+    }
+    cfg
 }
 
+fn active_path() -> PathBuf {
+    crate::xdg::state_home().join("active")
+}
+
+/// The last AirPods MAC the daemon saw, if any.
+pub fn active_mac() -> Option<String> {
+    std::fs::read_to_string(active_path())
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// Record the active pair, so per-device settings apply to it.
+pub fn set_active_mac(mac: Option<&str>) -> std::io::Result<()> {
+    let p = active_path();
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    match mac {
+        Some(m) => std::fs::write(p, m),
+        None => {
+            let _ = std::fs::remove_file(p);
+            Ok(())
+        }
+    }
+}
+
+/// Per-device settings file for one MAC.
+pub fn device_path(mac: &str) -> PathBuf {
+    let base = path();
+    let dir = base.parent().unwrap_or_else(|| std::path::Path::new("."));
+    dir.join("devices")
+        .join(format!("{}.toml", mac.replace(':', "")))
+}
+
+#[cfg(test)]
 fn from_text(text: &str) -> Config {
     let mut cfg = Config::default();
+    apply_text(&mut cfg, text);
+    cfg
+}
+
+fn apply_text(cfg: &mut Config, text: &str) {
     for raw in text.lines() {
         let trimmed = raw.split('#').next().unwrap_or("").trim();
         let Some((k, v)) = trimmed.split_once('=') else {
@@ -199,7 +247,6 @@ fn from_text(text: &str) -> Config {
             _ => {}
         }
     }
-    cfg
 }
 
 pub fn set_ble(on: bool) -> std::io::Result<()> {
@@ -256,7 +303,10 @@ pub fn set_mic_source(on: bool) -> std::io::Result<()> {
 
 /// Write one key, keeping whatever else the file holds.
 fn set(key: &str, value: &str) -> std::io::Result<()> {
-    let p = path();
+    // With a known pair, settings go to its own file; without one, the base.
+    let p = active_mac()
+        .map(|mac| device_path(&mac))
+        .unwrap_or_else(path);
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir)?;
     }

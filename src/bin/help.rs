@@ -759,6 +759,9 @@ output does not change and it survives calls.
     podctl eq off             turn EQ off
     podctl eq import <file>   import an AutoEQ / Equalizer APO file
     podctl eq import <file> --apply   ... and apply it
+    podctl eq curve [preset]  draw the current response
+    podctl eq edit [preset]   edit the preset TOML in $EDITOR
+    podctl eq autoeq          apply the AutoEQ curve for the connected model
 
 User presets live in ~/.config/podctl/eq/<id>.toml. Backend is picked in
 ~/.config/podctl/daemon.toml: eq_backend = \"auto\" | \"pipewire\" | \"pulseaudio\".

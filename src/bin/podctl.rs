@@ -208,6 +208,12 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         Some("eq") if args.get(1).map(String::as_str) == Some("curve") => {
             return eq_curve_cmd(&args[2..], out);
         }
+        Some("eq") if args.get(1).map(String::as_str) == Some("edit") => {
+            return eq_edit_cmd(args.get(2).map(String::as_str), out);
+        }
+        Some("eq") if args.get(1).map(String::as_str) == Some("autoeq") => {
+            return eq_autoeq_cmd(out);
+        }
         Some("surround") => {
             return surround_cmd(args.get(1).map(String::as_str), out);
         }
@@ -1568,6 +1574,113 @@ fn surround_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
         other => Err(CliError::usage(format!(
             "surround: expected on, off or status, got '{other}'"
         ))),
+    }
+}
+
+/// `podctl eq edit [preset]` — open a preset in $EDITOR.
+fn eq_edit_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let id = match arg {
+        Some(id) if !id.is_empty() => id.to_string(),
+        _ => {
+            let id = podctl::config::load().eq_preset;
+            if id.is_empty() {
+                return Err(CliError::usage(
+                    "eq edit: name a preset (no EQ preset is active)",
+                ));
+            }
+            id
+        }
+    };
+    let (preset, _) =
+        podctl::eq::EqPreset::load(&id).map_err(|e| CliError::usage(format!("eq edit: {e}")))?;
+    let path = preset
+        .save()
+        .map_err(|e| CliError::new(exitcode::OSERR, format!("eq edit: {e}")))?;
+    let editor = std::env::var("VISUAL")
+        .or_else(|_| std::env::var("EDITOR"))
+        .unwrap_or_else(|_| "vi".to_string());
+    let status = std::process::Command::new(&editor).arg(&path).status();
+    match status {
+        Ok(s) if s.success() => {}
+        Ok(s) => {
+            return Err(CliError::new(
+                exitcode::OSERR,
+                format!("eq edit: {editor} exited with {s}"),
+            ));
+        }
+        Err(e) => {
+            return Err(CliError::new(
+                exitcode::OSERR,
+                format!("eq edit: {editor}: {e}"),
+            ));
+        }
+    }
+    // Apply the edited preset.
+    if let Some(mut client) = podctl::client::Client::connect() {
+        let _ = client.request(
+            &Request::EqSet { preset: id.clone() },
+            podctl::client::timeout_for(&Request::EqSet { preset: id.clone() }),
+        );
+    }
+    if out.json {
+        Envelope::ok("eq_edit", serde_json::json!({ "preset": id, "path": path }))
+            .print(out.pretty);
+    } else {
+        println!("edited {}", path.display());
+        println!("EQ: {id}");
+    }
+    Ok(exitcode::OK)
+}
+
+/// `podctl eq autoeq` — apply the AutoEQ curve matching the connected model.
+fn eq_autoeq_cmd(out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let state = match try_daemon("eq", &Request::Status)? {
+        Some(Response::State(s)) => s,
+        _ => {
+            return Err(CliError::unavailable(
+                "eq autoeq: the daemon is not running",
+            ));
+        }
+    };
+    let model = state.capabilities.model;
+    // Only the Pro 2 curve is shipped; add more when AutoEQ data is embedded.
+    let preset = match model {
+        podctl::caps::Model::Pro2 | podctl::caps::Model::Pro2UsbC => Some("airpods-pro-crinacle"),
+        _ => None,
+    };
+    match preset {
+        Some(id) => {
+            if let Some(mut client) = podctl::client::Client::connect() {
+                let req = Request::EqSet {
+                    preset: id.to_string(),
+                };
+                let resp = client.request(&req, podctl::client::timeout_for(&req));
+                if let Ok(Response::Err(info)) = resp {
+                    return Err(CliError::new(exit_code_for(info.code), info.message));
+                }
+            }
+            if out.json {
+                Envelope::ok("eq_autoeq", serde_json::json!({ "preset": id })).print(out.pretty);
+            } else {
+                println!("EQ: {id} (AutoEQ for {})", model.label());
+            }
+            Ok(exitcode::OK)
+        }
+        None => {
+            let msg = format!("no AutoEQ curve shipped for {}", model.label());
+            if out.json {
+                Envelope::ok(
+                    "eq_autoeq",
+                    serde_json::json!({ "preset": null, "message": msg }),
+                )
+                .print(out.pretty);
+            } else {
+                println!("{msg}");
+            }
+            Ok(exitcode::OK)
+        }
     }
 }
 
