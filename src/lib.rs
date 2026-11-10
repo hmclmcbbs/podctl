@@ -10,6 +10,7 @@ pub mod completions;
 pub mod config;
 pub mod eq;
 pub mod exitcode;
+pub mod history;
 pub mod ipc;
 pub mod json;
 pub mod keys;
@@ -17,6 +18,7 @@ pub mod l2cap;
 pub mod logging;
 pub mod mic;
 pub mod model;
+pub mod stats;
 pub mod surround;
 pub mod xdg;
 

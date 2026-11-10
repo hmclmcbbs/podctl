@@ -148,6 +148,15 @@ fn run(
     // Hand the stream to the daemon so CLI-driven setters can write to it.
     rt.block_on(daemon.set_aap_stream(Some(stream.clone())));
 
+    // Opt-in raw frame capture for reverse-engineering a setting:
+    //   PODCTL_DUMP_FRAMES=/tmp/aap.log systemctl --user restart podctld
+    let mut dump: Option<std::fs::File> = std::env::var_os("PODCTL_DUMP_FRAMES").and_then(|p| {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(p)
+            .ok()
+    });
     let mut buf = [0u8; podctl::mic::MAX_SDU_LEN];
     let mut frame_count: u64 = 0;
     loop {
@@ -181,6 +190,11 @@ fn run(
                 }
             }
             Ok(n) => {
+                if let Some(f) = dump.as_mut() {
+                    use std::io::Write;
+                    let hex: String = buf[..n].iter().map(|b| format!("{b:02x}")).collect();
+                    let _ = writeln!(f, "rx {hex}");
+                }
                 frame_count += 1;
                 frames.store(frame_count, Ordering::Relaxed);
                 let opcode = if n >= 5 { buf[4] } else { 0xFF };

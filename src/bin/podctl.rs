@@ -10,6 +10,7 @@ use podctl::{
 
 mod completion;
 mod debug;
+mod doctor;
 mod fmt;
 mod help;
 mod install;
@@ -203,6 +204,21 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         }
         Some("surround") => {
             return surround_cmd(args.get(1).map(String::as_str), out);
+        }
+        Some("doctor") => {
+            return Ok(doctor::run(out.json, out.pretty));
+        }
+        Some("config") => {
+            return config_cmd(args.get(1).map(String::as_str), out);
+        }
+        Some("prompt") => {
+            return prompt_cmd(out);
+        }
+        Some("history") => {
+            return history_cmd(out);
+        }
+        Some("stats") => {
+            return stats_cmd(out);
         }
         Some("install") => {
             return Ok(install::install(&args[1..]));
@@ -1229,6 +1245,153 @@ fn qt_unescape(s: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+/// `podctl history` — the recorded battery samples.
+fn history_cmd(out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let samples = podctl::history::read();
+    if out.json {
+        let rows: Vec<serde_json::Value> = samples
+            .iter()
+            .map(|(t, l, r, c)| serde_json::json!({ "time": t, "left": l, "right": r, "case": c }))
+            .collect();
+        Envelope::ok("history", rows).print(out.pretty);
+        return Ok(exitcode::OK);
+    }
+    if samples.is_empty() {
+        println!("no battery history yet (the daemon records a sample per change)");
+        return Ok(exitcode::OK);
+    }
+    let hhmm = |t: i64| {
+        let s = t.rem_euclid(86400);
+        format!("{:02}:{:02}", s / 3600, (s % 3600) / 60)
+    };
+    let cell = |v: Option<u8>| v.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into());
+    for (t, l, r, c) in samples.iter().rev().take(24).rev() {
+        println!(
+            "{}  L {:>4}  R {:>4}  C {:>4}",
+            hhmm(*t),
+            cell(*l),
+            cell(*r),
+            cell(*c)
+        );
+    }
+    let lows: Vec<u8> = samples
+        .iter()
+        .flat_map(|(_, l, r, _)| [*l, *r])
+        .flatten()
+        .collect();
+    if let (Some(min), Some(max)) = (lows.iter().min(), lows.iter().max()) {
+        println!("min {min}% · max {max}% · {} samples", samples.len());
+    }
+    Ok(exitcode::OK)
+}
+
+/// `podctl stats` — connection statistics.
+fn stats_cmd(out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let st = podctl::stats::load();
+    let hours = st.total_secs / 3600;
+    let mins = (st.total_secs % 3600) / 60;
+    if out.json {
+        Envelope::ok(
+            "stats",
+            serde_json::json!({
+                "sessions": st.sessions,
+                "total_secs": st.total_secs,
+                "last_connected_at": st.last_connected_at,
+                "connected_now": st.connected_since.is_some(),
+            }),
+        )
+        .print(out.pretty);
+        return Ok(exitcode::OK);
+    }
+    println!("sessions:      {}", st.sessions);
+    println!("total time:    {hours}h {mins}m");
+    if let Some(t) = st.last_connected_at {
+        println!("last connect:  {t} (epoch)");
+    }
+    println!(
+        "connected now: {}",
+        if st.connected_since.is_some() {
+            "yes"
+        } else {
+            "no"
+        }
+    );
+    Ok(exitcode::OK)
+}
+
+/// `podctl config [check|show]`.
+fn config_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    match arg.unwrap_or("show") {
+        "check" => {
+            let issues = podctl::config::check();
+            if out.json {
+                Envelope::ok("config_check", serde_json::json!({ "issues": issues }))
+                    .print(out.pretty);
+            } else if issues.is_empty() {
+                println!("{}: ok", podctl::config::path().display());
+            } else {
+                for issue in &issues {
+                    println!("{issue}");
+                }
+            }
+            Ok(if issues.is_empty() {
+                exitcode::OK
+            } else {
+                exitcode::DATAERR
+            })
+        }
+        "show" | "" => {
+            let p = podctl::config::path();
+            let text = std::fs::read_to_string(&p).unwrap_or_default();
+            if out.json {
+                Envelope::ok("config", serde_json::json!({ "path": p, "text": text }))
+                    .print(out.pretty);
+            } else {
+                println!("# {}", p.display());
+                print!("{text}");
+            }
+            Ok(exitcode::OK)
+        }
+        other => Err(CliError::usage(format!(
+            "config: expected check or show, got '{other}'"
+        ))),
+    }
+}
+
+/// `podctl prompt` — a compact battery chip for `PS1`.
+fn prompt_cmd(out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let state = match try_daemon("prompt", &Request::Status)? {
+        Some(Response::State(s)) => s,
+        _ => {
+            if out.json {
+                Envelope::ok("prompt", serde_json::json!({ "connected": false })).print(out.pretty);
+            }
+            return Ok(exitcode::OK);
+        }
+    };
+    let pct = [state.battery.left, state.battery.right]
+        .into_iter()
+        .flatten()
+        .min();
+    if out.json {
+        Envelope::ok(
+            "prompt",
+            serde_json::json!({ "connected": state.connected, "battery": pct }),
+        )
+        .print(out.pretty);
+    } else if state.connected {
+        match pct {
+            Some(p) => print!("🎧{p}%"),
+            None => print!("🎧"),
+        }
+    }
+    Ok(exitcode::OK)
 }
 
 /// `podctl surround [on|off]` — host-side 7.1 virtual surround.

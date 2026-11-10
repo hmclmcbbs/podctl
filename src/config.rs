@@ -217,6 +217,49 @@ fn parse_bool(s: &str) -> Option<bool> {
     }
 }
 
+/// Validate the settings file; returns human-readable issues.
+pub fn check() -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(path()) else {
+        return Vec::new();
+    };
+    let mut issues = Vec::new();
+    for (n, raw) in text.lines().enumerate() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            issues.push(format!("line {}: expected key = value", n + 1));
+            continue;
+        };
+        let k = k.trim();
+        let v = v.trim().trim_matches('"').trim_matches('\'');
+        match k {
+            "ble" | "ear_detection" | "mic_source" | "autoconnect" => {
+                if parse_bool(v).is_none() {
+                    issues.push(format!("line {}: {k} expects true/false", n + 1));
+                }
+            }
+            "mic" => {
+                if v.parse::<MicSelection>().is_err() {
+                    issues.push(format!("line {}: mic expects auto|left|right", n + 1));
+                }
+            }
+            "eq_backend" => {
+                if v.parse::<EqBackendChoice>().is_err() {
+                    issues.push(format!(
+                        "line {}: eq_backend expects auto|pipewire|pulseaudio",
+                        n + 1
+                    ));
+                }
+            }
+            "eq_preset" => {}
+            other => issues.push(format!("line {}: unknown key '{other}'", n + 1)),
+        }
+    }
+    issues
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Config, from_text};

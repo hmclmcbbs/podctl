@@ -6,6 +6,8 @@ _podctl() {
         'status:everything we know right now'
         'battery:left, right and case'
         'ping:daemon health check'
+        'history:battery history'
+        'stats:connection statistics'
         'mode:listening mode'
         'conv:conversation awareness'
         'spatial:spatial audio'
@@ -42,6 +44,9 @@ _podctl() {
         'tray:status-bar icon'
         'popup:show the case bubble now'
         'reboot:restart podctls services'
+        'doctor:check the installation'
+        'config:show or check daemon.toml'
+        'prompt:one-line battery for a shell prompt'
         'completion:completion script to stdout'
         'debug:diagnostic report'
         'install:install into ~/.local'
@@ -215,6 +220,11 @@ _podctl() {
                 1) compadd start stop status restart ;;
             esac
             ;;
+        config)
+            case $argpos in
+                1) compadd check ;;
+            esac
+            ;;
         completion)
             case $argpos in
                 1) compadd bash zsh fish ;;
@@ -240,7 +250,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency surround eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
+                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
             esac
             ;;
     esac

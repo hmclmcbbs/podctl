@@ -130,6 +130,7 @@ pub async fn run(daemon: Arc<Daemon>) {
                                 name: s.name.clone().unwrap_or_default(),
                                 address: addr.clone(),
                             });
+                            podctl::stats::record_connect();
                         } else if prev_addr_for_event.is_some() {
                             daemon.suppress_autoconnect(Duration::from_secs(120));
                             let _ = daemon.events.send(Event::Disconnected);
@@ -139,6 +140,7 @@ pub async fn run(daemon: Arc<Daemon>) {
                     prev_addr = None;
                     prev_connected = false;
                     let _ = daemon.events.send(Event::Disconnected);
+                    podctl::stats::record_disconnect();
                 }
             }
             if resync {

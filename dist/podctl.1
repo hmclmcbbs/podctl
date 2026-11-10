@@ -182,6 +182,18 @@ mode, conversation awareness. With
 .B --json
 one event object per line.
 .TP
+.TP
+.B doctor
+Check the installation and the environment (daemon, bluetoothctl, audio
+server, libfdk-aac, SOFA HRTF, L2CAP capability, daemon.toml). Exits 1 on a
+critical problem.
+.TP
+.BR config " [" check "]"
+Print daemon.toml, or with \fBcheck\fR report unknown keys and bad values.
+.TP
+.B prompt
+One-line battery (e.g. 🎧85%) for a shell prompt; prints nothing when the
+AirPods are disconnected.
 .BR "meter" " [" "--plain" "|" "--json" "] [" "--once" "] [" "--interval " N "] [" "--device " name ]
 Live RMS and peak dBFS of the audio currently routed to the AirPods.
 Software meter \(em measures the digital signal, not eardrum SPL.
@@ -208,6 +220,12 @@ a running daemon notices a change within a few seconds.
 .TP
 .B ping
 Daemon health check.
+.TP
+.B history
+Battery levels over time, sampled by the daemon when they change.
+.TP
+.B stats
+Connection statistics: sessions, total time, last connect.
 .TP
 .BI "completion " "bash|zsh|fish"
 Emit shell completion script to standard output.

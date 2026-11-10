@@ -76,6 +76,8 @@ pub struct Daemon {
     /// Microphone status, kept out of `state` because the link loop rebuilds
     /// that every poll and would wipe it (same reason EQ has its own Arc).
     mic_state: std::sync::Arc<std::sync::RwLock<MicStatus>>,
+    /// Last battery sample written to the history log.
+    battery_log: std::sync::Mutex<Option<Instant>>,
 }
 
 #[derive(Clone, Default)]
@@ -113,6 +115,7 @@ impl Daemon {
             mic_tx: std::sync::Mutex::new(None),
             auto_connect: std::sync::Mutex::new(AutoConnectState::default()),
             mic_state: std::sync::Arc::new(std::sync::RwLock::new(MicStatus::default())),
+            battery_log: std::sync::Mutex::new(None),
         }
     }
 
@@ -472,12 +475,23 @@ impl Daemon {
     /// Touches `updated_at`. Used by the AAP loop.
     pub async fn update_battery<F: FnOnce(&mut podctl::Battery)>(&self, f: F) -> podctl::Battery {
         let mut s = self.state.write().await;
+        let before = (s.battery.left, s.battery.right, s.battery.case);
         f(&mut s.battery);
         if s.battery.any_known() {
             s.battery_at = Some(link::now_secs());
         }
         Self::touch(&mut s);
-        s.battery
+        let after = (s.battery.left, s.battery.right, s.battery.case);
+        let out = s.battery;
+        drop(s);
+        if before != after
+            && let Ok(mut g) = self.battery_log.lock()
+            && g.is_none_or(|t: Instant| t.elapsed() >= Duration::from_secs(60))
+        {
+            *g = Some(Instant::now());
+            let _ = podctl::history::record(after.0, after.1, after.2);
+        }
+        out
     }
 
     pub async fn add_model_number(&self, number: String) {

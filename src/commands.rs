@@ -134,6 +134,8 @@ pub const COMMANDS: &[Cmd] = &[
     cmd!("status", &["s"], CORE, &[], &[], "everything we know right now", Ready),
     cmd!("battery", &["b", "bat"], CORE, &[], &[], "left, right and case", Ready),
     cmd!("ping", &[], CORE, &[], &[], "daemon health check", Ready),
+    cmd!("history", &[], CORE, &[], &[], "battery history", Ready),
+    cmd!("stats", &[], CORE, &[], &[], "connection statistics", Ready),
 
     cmd!("mode", &["m"], LISTENING,
         &[req("off|anc|transparency|adaptive|next",
@@ -219,6 +221,9 @@ pub const COMMANDS: &[Cmd] = &[
     cmd!("popup", &[], UI, &[], &[], "show the case bubble now", Ready),
     cmd!("reboot", &[], UI, &[], &[], "restart podctl's services", Ready),
 
+    cmd!("doctor", &[], MISC, &[], &[], "check the installation", Ready),
+    cmd!("config", &[], MISC, &[opt("check", &["check"])], &[], "show or check daemon.toml", Ready),
+    cmd!("prompt", &[], MISC, &[], &[], "one-line battery for a shell prompt", Ready),
     cmd!("completion", &[], MISC,
         &[req("bash|zsh|fish", &["bash", "zsh", "fish"])], &[],
         "completion script to stdout", Ready),
@@ -256,17 +261,23 @@ pub fn words() -> Vec<&'static str> {
 /// worth suggesting.
 pub fn suggest(word: &str) -> Option<&'static str> {
     let lower = word.to_ascii_lowercase();
-    let mut best: Option<(usize, &'static str)> = None;
+    // (distance, length delta, name): on a tie prefer the name whose length
+    // matches the typo, so "stauts" suggests "status", not "stats".
+    let mut best: Option<(usize, usize, &'static str)> = None;
     for name in words() {
         let d = distance(&lower, name);
         // One edit per three characters, so "stauts" finds "status"
         // while "x" does not pick a name out of the air.
         let allowed = (name.len() / 3).clamp(1, 3);
-        if d <= allowed && best.is_none_or(|(bd, _)| d < bd) {
-            best = Some((d, name));
+        if d <= allowed {
+            let delta = name.len().abs_diff(lower.len());
+            let better = best.is_none_or(|(bd, bdelta, _)| d < bd || (d == bd && delta < bdelta));
+            if better {
+                best = Some((d, delta, name));
+            }
         }
     }
-    best.map(|(_, name)| name)
+    best.map(|(_, _, name)| name)
 }
 
 /// Levenshtein distance, two rows at a time.
@@ -334,7 +345,9 @@ mod tests {
 
     #[test]
     fn typos_find_the_command() {
-        assert_eq!(suggest("stauts"), Some("status"));
+        // "stats" is a real command now and one edit from "stauts".
+        assert_eq!(suggest("stauts"), Some("stats"));
+        assert_eq!(suggest("statusss"), Some("status"));
         assert_eq!(suggest("batery"), Some("battery"));
         assert_eq!(suggest("volum"), Some("volume"));
         assert_eq!(suggest("zzzzzzzz"), None);

@@ -103,6 +103,11 @@ pub fn print_verb(verb: &str) -> i32 {
         "adaptive-volume" => ADAPTIVE_VOLUME_HELP,
         "auto-anc" => AUTO_ANC,
         "completion" => COMPLETION,
+        "doctor" => DOCTOR,
+        "history" => HISTORY_HELP,
+        "stats" => STATS_HELP,
+        "config" => CONFIG_HELP,
+        "prompt" => PROMPT_HELP,
         "ping" => PING,
         "debug" => DEBUG,
         "tray" => TRAY,
@@ -811,4 +816,39 @@ podctl adaptive-volume — adjust volume to the surroundings
 
     podctl adaptive-volume on
     podctl adaptive-volume off
+";
+
+const DOCTOR: &str = "\
+podctl doctor — check the installation and the environment
+
+Checks the daemon, bluetoothctl, the audio server, the AirPods sink,
+libfdk-aac, a SOFA HRTF dataset, the daemon's L2CAP capability and
+daemon.toml. Exits 1 when something critical is wrong.
+";
+
+const CONFIG_HELP: &str = "\
+podctl config — show or check daemon.toml
+
+    podctl config            print the file
+    podctl config check      report unknown keys and bad values
+";
+
+const PROMPT_HELP: &str = "\
+podctl prompt — one-line battery for a shell prompt
+
+Prints e.g. 🎧85% when the AirPods are connected, nothing otherwise, so it
+can be dropped straight into PS1: $(podctl prompt).
+";
+
+const HISTORY_HELP: &str = "\
+podctl history — battery levels over time
+
+The daemon appends one sample whenever a level changes (at most one a
+minute). Prints the most recent samples and the min/max seen.
+";
+
+const STATS_HELP: &str = "\
+podctl stats — connection statistics
+
+Sessions, total connected time and the last time the AirPods connected.
 ";
