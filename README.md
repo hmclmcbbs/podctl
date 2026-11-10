@@ -394,6 +394,7 @@ no GPL code is included.
 | EQ editor | `podctl eq edit [preset]` (opens the preset TOML in $EDITOR) |
 | AutoEQ by model | `podctl eq autoeq` (Pro 2 today) |
 | Microphone gain / denoise | `podctl mic-gain 0..200`, `podctl mic-noise on\|off` (RNNoise) |
+| Hearing-protection cap | `podctl limit 0..100\|off` (enforced by the daemon) |
 | Volume swipe / adaptive volume | `podctl volume-swipe on\|off`, `podctl adaptive-volume on\|off` |
 | Installation doctor | `podctl doctor` |
 | Battery history | `podctl history` (daemon samples changes, <=1/min) |
