@@ -190,6 +190,10 @@ pub const COMMANDS: &[Cmd] = &[
         "make them the default sink", Ready),
     cmd!("latency", &[], AUDIO, &[req("ms", &[])], &[],
         "output latency offset", Ready),
+    cmd!("eq", &[], AUDIO,
+        &[opt("preset|off|list|import", &[]), opt("file", &[])],
+        "[--apply]", &["--apply"],
+        "parametric equalizer", Ready),
 
     cmd!("watch", &["w"], STREAMING, &[], &[], "live event stream", Ready),
     cmd!("meter", &[], STREAMING, &[], "[options]",

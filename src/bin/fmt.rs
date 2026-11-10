@@ -469,6 +469,23 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
+/// `podctl eq` status line.
+pub fn print_eq(info: &podctl::EqInfo) {
+    let preset = if info.preset.is_empty() {
+        "off".to_string()
+    } else {
+        info.preset.clone()
+    };
+    if info.status.is_empty() {
+        println!("EQ: {preset}");
+    } else {
+        println!("EQ: {preset}  [{} · {}]", info.status, info.backend);
+    }
+    if !info.error.is_empty() {
+        println!("  {}", info.error);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{age, bar, render_full};

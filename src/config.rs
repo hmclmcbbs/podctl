@@ -5,7 +5,38 @@ use std::path::PathBuf;
 
 use crate::model::{MicSelection, PodSettings};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which audio backend the EQ should use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EqBackendChoice {
+    #[default]
+    Auto,
+    Pipewire,
+    Pulseaudio,
+}
+
+impl EqBackendChoice {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Pipewire => "pipewire",
+            Self::Pulseaudio => "pulseaudio",
+        }
+    }
+}
+
+impl std::str::FromStr for EqBackendChoice {
+    type Err = ();
+    fn from_str(s: &str) -> Result<Self, ()> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Ok(Self::Auto),
+            "pipewire" | "pw" => Ok(Self::Pipewire),
+            "pulseaudio" | "pulse" | "pa" => Ok(Self::Pulseaudio),
+            _ => Err(()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     /// Listen for the case's Bluetooth LE advertisement while the buds
     /// are disconnected.
@@ -16,6 +47,10 @@ pub struct Config {
     pub ear_detection: bool,
     /// Which bud's microphone to use. Also absent from the dump.
     pub mic: MicSelection,
+    /// Active EQ preset id ("" = EQ off).
+    pub eq_preset: String,
+    /// Which audio backend the EQ should use.
+    pub eq_backend: EqBackendChoice,
 }
 
 impl Default for Config {
@@ -24,6 +59,8 @@ impl Default for Config {
             ble: true,
             ear_detection: true,
             mic: MicSelection::Auto,
+            eq_preset: String::new(),
+            eq_backend: EqBackendChoice::Auto,
         }
     }
 }
@@ -77,6 +114,14 @@ fn from_text(text: &str) -> Config {
                     cfg.mic = mic;
                 }
             }
+            "eq_preset" => {
+                cfg.eq_preset = v.to_string();
+            }
+            "eq_backend" => {
+                if let Ok(b) = v.parse() {
+                    cfg.eq_backend = b;
+                }
+            }
             _ => {}
         }
     }
@@ -93,6 +138,14 @@ pub fn set_ear_detection(on: bool) -> std::io::Result<()> {
 
 pub fn set_mic(mic: MicSelection) -> std::io::Result<()> {
     set("mic", mic.as_str())
+}
+
+pub fn set_eq_preset(preset: &str) -> std::io::Result<()> {
+    set("eq_preset", &format!("\"{}\"", preset.replace('"', "")))
+}
+
+pub fn set_eq_backend(choice: EqBackendChoice) -> std::io::Result<()> {
+    set("eq_backend", &format!("\"{}\"", choice.as_str()))
 }
 
 /// Write one key, keeping whatever else the file holds.

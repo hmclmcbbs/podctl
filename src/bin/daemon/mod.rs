@@ -62,6 +62,10 @@ pub struct Daemon {
     /// Bumped when the AirPods turn up without connecting, which no event
     /// says: watchers then get the whole state again.
     resync: tokio::sync::watch::Sender<u64>,
+    /// Live EQ state (preset/status/backend), written by the EQ task.
+    eq_status: std::sync::Arc<std::sync::RwLock<podctl::eq::EqStatus>>,
+    /// The EQ manager, created lazily by `eq_init` (it runs async cleanup).
+    eq: tokio::sync::Mutex<Option<podctl::eq::EqManager>>,
 }
 
 impl Daemon {
@@ -82,6 +86,8 @@ impl Daemon {
             media: media::Media::default(),
             link_wake: tokio::sync::Notify::new(),
             resync: tokio::sync::watch::Sender::new(0),
+            eq_status: std::sync::Arc::new(std::sync::RwLock::new(podctl::eq::EqStatus::default())),
+            eq: tokio::sync::Mutex::new(None),
         }
     }
 
@@ -249,7 +255,98 @@ impl Daemon {
     }
 
     pub async fn snapshot(&self) -> DeviceState {
-        self.state.read().await.clone()
+        let mut s = self.state.read().await.clone();
+        let eq = self
+            .eq_status
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        s.eq_preset = eq.preset;
+        s.eq_status = eq.status;
+        s.eq_backend = eq.backend;
+        s.eq_error = eq.error;
+        s
+    }
+
+    /// Start the EQ manager and apply the preset saved in the config.
+    pub async fn eq_init(self: &Arc<Self>) {
+        let cfg = podctl::config::load();
+        let mut mgr =
+            podctl::eq::EqManager::new(std::sync::Arc::clone(&self.eq_status), cfg.eq_backend)
+                .await;
+        if !cfg.eq_preset.is_empty()
+            && let Ok((preset, _)) = podctl::eq::EqPreset::load(&cfg.eq_preset)
+        {
+            mgr.select(Some(preset)).await;
+        }
+        *self.eq.lock().await = Some(mgr);
+    }
+
+    /// Tell the EQ whether the AirPods' audio link is up (Some) or gone.
+    pub async fn eq_set_device(&self, address: Option<String>) {
+        if let Some(mgr) = self.eq.lock().await.as_mut() {
+            mgr.set_device(address).await;
+        }
+    }
+
+    /// Select a preset (None = off). Persists the choice.
+    pub async fn eq_select(&self, preset: Option<podctl::eq::EqPreset>) -> Result<(), String> {
+        let id = preset.as_ref().map(|p| p.id.clone()).unwrap_or_default();
+        let mut guard = self.eq.lock().await;
+        let Some(mgr) = guard.as_mut() else {
+            return Err("EQ is still starting up".into());
+        };
+        mgr.select(preset).await;
+        podctl::config::set_eq_preset(&id).map_err(|e| e.to_string())
+    }
+
+    /// Current EQ info for the CLI.
+    pub async fn eq_info(&self) -> podctl::EqInfo {
+        let st = self
+            .eq_status
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        podctl::EqInfo {
+            preset: st.preset,
+            status: st.status,
+            backend: st.backend,
+            error: st.error,
+        }
+    }
+
+    /// Apply a preset id ("" / "off" turns EQ off).
+    pub async fn eq_apply_id(&self, id: &str) -> Result<(), String> {
+        let id = id.trim();
+        if id.is_empty() || id.eq_ignore_ascii_case("off") {
+            return self.eq_select(None).await;
+        }
+        match podctl::eq::EqPreset::load(id) {
+            Ok((preset, _)) => self.eq_select(Some(preset)).await,
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Import an AutoEQ / Equalizer APO file and optionally apply it.
+    pub async fn eq_import(
+        &self,
+        path: &str,
+        name: Option<&str>,
+        apply: bool,
+    ) -> Result<String, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+        let id = podctl::eq::preset::import_text(&text, name)?;
+        if apply {
+            self.eq_apply_id(&id).await?;
+        }
+        Ok(id)
+    }
+
+    /// Stop the EQ and undo its routing changes (daemon shutdown).
+    pub async fn eq_shutdown(&self) {
+        if let Some(mgr) = self.eq.lock().await.as_mut() {
+            mgr.shutdown().await;
+        }
     }
 
     /// Apply `f` to the cached battery and return the updated value.
@@ -393,6 +490,24 @@ impl Daemon {
                     Response::ok_done()
                 } else {
                     Response::err(NO_POPUP)
+                }
+            }
+
+            Request::EqGet => Response::Eq(self.eq_info().await),
+            Request::EqList => Response::EqPresets(
+                podctl::eq::EqPreset::list()
+                    .into_iter()
+                    .map(|(p, _)| p.id)
+                    .collect(),
+            ),
+            Request::EqSet { preset } => match self.eq_apply_id(&preset).await {
+                Ok(()) => Response::ok_done(),
+                Err(e) => Response::err(e),
+            },
+            Request::EqImport { path, name, apply } => {
+                match self.eq_import(&path, name.as_deref(), apply).await {
+                    Ok(id) => Response::ok_pending(format!("imported preset '{id}'")),
+                    Err(e) => Response::err(e),
                 }
             }
 

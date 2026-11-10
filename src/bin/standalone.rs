@@ -46,7 +46,11 @@ pub fn dispatch(req: &Request) -> Response {
         | Request::SetToneOnPress { .. }
         | Request::SetOneBudAnc { .. }
         | Request::SetChimeVolume { .. }
-        | Request::SetAutoAncLevel { .. } => Response::err(
+        | Request::SetAutoAncLevel { .. }
+        | Request::EqGet
+        | Request::EqSet { .. }
+        | Request::EqList
+        | Request::EqImport { .. } => Response::err(
             "this setting changes a value on the AirPods themselves — needs the daemon. \
              install it with 'podctl install'.",
         ),

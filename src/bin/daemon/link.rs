@@ -146,6 +146,7 @@ pub async fn run(daemon: Arc<Daemon>) {
             first_poll = false;
             let _ = scan_tx.send(snap_addr.is_some() && !snap_connected);
             daemon.media.set_address(snap_addr.clone()).await;
+            daemon.eq_set_device(snap_addr.clone()).await;
             daemon.media.watchdog().await;
             if snap_connected {
                 daemon.media.note_playback().await;

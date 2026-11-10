@@ -552,6 +552,35 @@ fn parse_verb(verb: &str, rest: &[String]) -> Result<Request, CliError> {
             level: parse_auto_anc(rest, verb)?,
         },
 
+        "eq" => {
+            let pos: Vec<&str> = rest
+                .iter()
+                .filter(|a| !a.starts_with('-'))
+                .map(String::as_str)
+                .collect();
+            match pos.first().copied().unwrap_or("") {
+                "" => Request::EqGet,
+                "list" | "ls" => Request::EqList,
+                "import" => {
+                    let path = pos
+                        .get(1)
+                        .ok_or_else(|| CliError::usage("eq import <file>"))?
+                        .to_string();
+                    let name = std::path::Path::new(&path)
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned());
+                    Request::EqImport {
+                        path,
+                        name,
+                        apply: rest.iter().any(|a| a == "--apply"),
+                    }
+                }
+                other => Request::EqSet {
+                    preset: other.to_string(),
+                },
+            }
+        }
+
         "watch" | "w" => Request::Watch {
             role: WatchRole::Observer,
         },
@@ -761,6 +790,16 @@ fn handle_response(verb: &str, resp: Response, out: Output) -> Result<i32, CliEr
             println!("pending: {reason}");
             Ok(exitcode::OK)
         }
+        Response::Eq(info) => {
+            fmt::print_eq(&info);
+            Ok(exitcode::OK)
+        }
+        Response::EqPresets(ids) => {
+            for id in ids {
+                println!("{id}");
+            }
+            Ok(exitcode::OK)
+        }
         Response::Err(info) => {
             eprintln!("{PROG}: {}", with_verb(verb, &info.message));
             Ok(exit_code_for(info.code))
@@ -810,6 +849,8 @@ fn print_json(verb: &str, resp: &Response, pretty: bool) {
             Envelope::ok("pending", serde_json::json!({ "reason": reason })).print(pretty)
         }
         Response::Err(info) => podctl::json::daemon_error(info.code, &info.message).print(pretty),
+        Response::Eq(info) => Envelope::ok("eq", info).print(pretty),
+        Response::EqPresets(ids) => Envelope::ok("eq_presets", ids).print(pretty),
     }
 }
 

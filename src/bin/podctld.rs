@@ -17,6 +17,11 @@ async fn main() -> anyhow::Result<()> {
 
     {
         let d = Arc::clone(&daemon);
+        tokio::spawn(async move { d.eq_init().await });
+    }
+
+    {
+        let d = Arc::clone(&daemon);
         tokio::spawn(async move {
             d.link_loop().await;
         });
@@ -42,6 +47,8 @@ async fn main() -> anyhow::Result<()> {
         r = serve => return r.unwrap_or_else(|e| Err(anyhow::anyhow!(e))),
     }
 
+    // Stop the EQ and undo its routing before we go.
+    daemon.eq_shutdown().await;
     // Asked for politely, so the duck does not outlive us.
     daemon.undo_duck().await;
     let _ = std::fs::remove_file(podctl::socket_path());

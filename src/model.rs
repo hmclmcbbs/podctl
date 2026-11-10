@@ -364,6 +364,18 @@ pub struct DeviceState {
     /// cannot say how old the levels are.
     #[serde(default)]
     pub battery_at: Option<i64>,
+    /// Active EQ preset id ("" = EQ off).
+    #[serde(default)]
+    pub eq_preset: String,
+    /// off | active | waiting | error | unsupported
+    #[serde(default)]
+    pub eq_status: String,
+    /// pipewire | pipewire-legacy | pulseaudio | none
+    #[serde(default)]
+    pub eq_backend: String,
+    /// Human-readable reason when `eq_status` is `error`/`unsupported`.
+    #[serde(default)]
+    pub eq_error: String,
     pub updated_at: i64,
 }
 

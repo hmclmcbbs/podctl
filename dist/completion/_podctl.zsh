@@ -30,6 +30,7 @@ _podctl() {
         'codec:A2DP codec'
         'default:make them the default sink'
         'latency:output latency offset'
+        'eq:parametric equalizer'
         'watch:live event stream'
         'meter:live RMS / peak meter'
         'ble:listen for the case over LE'
@@ -159,6 +160,13 @@ _podctl() {
                 1) compadd sbc aac aptx aptx_hd ldac ;;
             esac
             ;;
+        eq)
+            case $argpos in
+                1) compadd --apply ;;
+                2) compadd --apply ;;
+                *) compadd --apply ;;
+            esac
+            ;;
         meter)
             case $argpos in
                 1) compadd --plain --json --once --interval --device ;;
@@ -200,7 +208,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping mode conv spatial ear mic loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect volume mute profile codec default latency watch meter ble tray popup reboot completion debug install uninstall help version ;;
+                1) compadd status battery ping mode conv spatial ear mic loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
             esac
             ;;
     esac

@@ -90,6 +90,7 @@ pub fn print_verb(verb: &str) -> i32 {
         "codec" => CODEC,
         "default" => DEFAULT_SINK,
         "latency" => LATENCY,
+        "eq" => EQ,
         "watch" => WATCH,
         "meter" => METER,
         "ble" => BLE,
@@ -728,4 +729,22 @@ that way; with none running, reboot changes nothing and exits 69. No
 root required; units that are not installed are skipped.
 
     podctl reboot
+";
+
+const EQ: &str = "\
+podctl eq — parametric equalizer for the AirPods output
+
+Applied only to the AirPods sink; other outputs are untouched. On
+PipeWire with WirePlumber >= 0.5 it is a smart filter, so the default
+output does not change and it survives calls.
+
+    podctl eq                 show the active preset and status
+    podctl eq list            list presets
+    podctl eq bass-boost      apply a preset
+    podctl eq off             turn EQ off
+    podctl eq import <file>   import an AutoEQ / Equalizer APO file
+    podctl eq import <file> --apply   ... and apply it
+
+User presets live in ~/.config/podctl/eq/<id>.toml. Backend is picked in
+~/.config/podctl/daemon.toml: eq_backend = \"auto\" | \"pipewire\" | \"pulseaudio\".
 ";

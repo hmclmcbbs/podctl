@@ -129,6 +129,23 @@ pub enum Request {
     },
     ShowPopup,
 
+    /// EQ: current preset/status/backend.
+    EqGet,
+    /// Select an EQ preset ("" = off).
+    EqSet {
+        preset: String,
+    },
+    /// List available preset ids.
+    EqList,
+    /// Import an AutoEQ / Equalizer APO parametric EQ file.
+    EqImport {
+        path: String,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        apply: bool,
+    },
+
     /// `role` is defaulted so an older client sending a bare
     /// `{"op":"watch"}` still attaches as an observer.
     Watch {
@@ -159,6 +176,19 @@ pub enum Response {
     Done,
     Pending(String),
     Err(ErrorInfo),
+    /// EQ state + the preset ids the daemon knows.
+    Eq(EqInfo),
+    /// Preset ids for `podctl eq list`.
+    EqPresets(Vec<String>),
+}
+
+/// EQ state reported by the daemon.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct EqInfo {
+    pub preset: String,
+    pub status: String,
+    pub backend: String,
+    pub error: String,
 }
 
 /// What kind of failure it was. A script could not tell "no daemon"

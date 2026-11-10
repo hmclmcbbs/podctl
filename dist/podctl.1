@@ -139,6 +139,14 @@ Make the AirPods the system's default audio sink.
 .TP
 .BI "latency " "<ms>"
 Output latency offset; negative values delay audio.
+.TP
+.BR eq " [" preset "|" off "|" list "|" import " " file "] [" "--apply" "]"
+Parametric equalizer, applied to the AirPods output only. With no argument
+it shows the active preset and status. Built-in presets: flat, bass-boost,
+vocal-clarity, airpods-pro-crinacle. User presets live in
+.IB $XDG_CONFIG_HOME /podctl/eq/ .
+.B eq import
+reads an AutoEQ / Equalizer APO file.
 .SS Streaming
 .TP
 .B watch, w
