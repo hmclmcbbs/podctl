@@ -375,6 +375,21 @@ pub fn check() -> Vec<String> {
                     issues.push(format!("line {}: mic expects auto|left|right", n + 1));
                 }
             }
+            "mic_gain" | "crossfeed_strength" => {
+                if v.parse::<u8>().is_err() {
+                    issues.push(format!("line {}: {k} expects 0..255", n + 1));
+                }
+            }
+            "balance" => {
+                if v.parse::<i8>().is_err() {
+                    issues.push(format!("line {}: balance expects -100..100", n + 1));
+                }
+            }
+            "mic_denoise" | "crossfeed" | "mono" => {
+                if parse_bool(v).is_none() {
+                    issues.push(format!("line {}: {k} expects true/false", n + 1));
+                }
+            }
             "eq_backend" => {
                 if v.parse::<EqBackendChoice>().is_err() {
                     issues.push(format!(
