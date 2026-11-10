@@ -317,6 +317,28 @@ impl Daemon {
         .await
     }
 
+    async fn set_volume_swipe(&self, on: bool) -> Response {
+        self.aap_setting(
+            podctl::aap::setting::VOLUME_SWIPE,
+            podctl::aap::wire::switch_byte(on),
+            |s| {
+                s.volume_swipe = Some(on);
+            },
+        )
+        .await
+    }
+
+    async fn set_adaptive_volume(&self, on: bool) -> Response {
+        self.aap_setting(
+            podctl::aap::setting::ADAPTIVE_VOLUME,
+            podctl::aap::wire::switch_byte(on),
+            |s| {
+                s.adaptive_volume = Some(on);
+            },
+        )
+        .await
+    }
+
     async fn set_chime_volume(&self, level: u8) -> Response {
         self.aap_setting(podctl::aap::setting::CHIME_VOLUME, level, |s| {
             s.chime_volume = Some(level);
@@ -570,6 +592,8 @@ impl Daemon {
             Request::SetLatencyOffset { ms } => audio_set_latency(self, ms).await,
 
             Request::SetOneBudAnc { on } => self.set_one_bud_anc(on).await,
+            Request::SetVolumeSwipe { on } => self.set_volume_swipe(on).await,
+            Request::SetAdaptiveVolume { on } => self.set_adaptive_volume(on).await,
             Request::SetChimeVolume { level } => self.set_chime_volume(level).await,
             Request::SetAutoAncLevel { level } => self.set_auto_anc_level(level).await,
 

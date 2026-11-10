@@ -117,6 +117,12 @@ pub enum Request {
     SetOneBudAnc {
         on: bool,
     },
+    SetVolumeSwipe {
+        on: bool,
+    },
+    SetAdaptiveVolume {
+        on: bool,
+    },
     SetChimeVolume {
         level: u8,
     },

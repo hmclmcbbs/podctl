@@ -100,6 +100,12 @@ the nearest, 100 being less-noise.
 .TP
 .BI "chime, chime-volume " "0..100"
 System tone / chime volume.
+.TP
+.BI "volume-swipe " "on|off"
+Change volume by swiping the stem.
+.TP
+.BI "adaptive-volume " "on|off"
+Let the buds adjust volume to the surroundings.
 .SS Bluetooth
 .TP
 .B connect, disconnect, dc
@@ -153,6 +159,13 @@ Make the AirPods the system's default audio sink.
 .TP
 .BI "latency " "<ms>"
 Output latency offset; negative values delay audio.
+.TP
+.BR surround " [" on "|" off "|" status "]"
+Host-side 7.1 virtual surround. Creates an 8-channel
+.\"AirPods 7.1 Virtual Surround\" sink whose output is rendered to headphones
+with HRTF convolution (PipeWire's sofa spatializer and a .sofa dataset),
+points the default sink at it and moves playing streams onto it. Requires
+PipeWire and libmysofa.
 .TP
 .BR eq " [" preset "|" off "|" list "|" import " " file "] [" "--apply" "]"
 Parametric equalizer, applied to the AirPods output only. With no argument

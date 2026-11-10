@@ -198,6 +198,12 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         Some("mic-source") => {
             return mic_source_cmd(args.get(1).map(String::as_str), out);
         }
+        Some("eq") if args.get(1).map(String::as_str) == Some("curve") => {
+            return eq_curve_cmd(&args[2..], out);
+        }
+        Some("surround") => {
+            return surround_cmd(args.get(1).map(String::as_str), out);
+        }
         Some("install") => {
             return Ok(install::install(&args[1..]));
         }
@@ -556,6 +562,12 @@ fn parse_verb(verb: &str, rest: &[String]) -> Result<Request, CliError> {
         },
         "auto-anc" | "anc-strength" => Request::SetAutoAncLevel {
             level: parse_auto_anc(rest, verb)?,
+        },
+        "volume-swipe" | "swipe" => Request::SetVolumeSwipe {
+            on: parse_on_off(rest, verb)?,
+        },
+        "adaptive-volume" | "vol-adaptive" => Request::SetAdaptiveVolume {
+            on: parse_on_off(rest, verb)?,
         },
 
         "eq" => {
@@ -1217,6 +1229,179 @@ fn qt_unescape(s: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+/// `podctl surround [on|off]` — host-side 7.1 virtual surround.
+fn surround_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    match arg.unwrap_or("status") {
+        "on" => {
+            let msg = podctl::surround::enable()
+                .map_err(|e| CliError::new(exitcode::OSERR, format!("surround: {e}")))?;
+            if out.json {
+                Envelope::ok(
+                    "surround",
+                    serde_json::json!({ "on": true, "message": msg }),
+                )
+                .print(out.pretty);
+            } else {
+                println!("{msg}");
+            }
+            Ok(exitcode::OK)
+        }
+        "off" => {
+            let msg = podctl::surround::disable()
+                .map_err(|e| CliError::new(exitcode::OSERR, format!("surround: {e}")))?;
+            if out.json {
+                Envelope::ok(
+                    "surround",
+                    serde_json::json!({ "on": false, "message": msg }),
+                )
+                .print(out.pretty);
+            } else {
+                println!("{msg}");
+            }
+            Ok(exitcode::OK)
+        }
+        "status" => {
+            let st = podctl::surround::status();
+            if out.json {
+                Envelope::ok(
+                    "surround",
+                    serde_json::json!({
+                        "on": st.running,
+                        "sink": st.sink,
+                        "sofa": st.sofa,
+                        "previous_default": st.previous_default,
+                    }),
+                )
+                .print(out.pretty);
+                return Ok(exitcode::OK);
+            }
+            println!(
+                "virtual surround: {}",
+                if st.running { "on" } else { "off" }
+            );
+            if !st.sofa.is_empty() {
+                println!("  HRTF: {}", st.sofa);
+            }
+            if !st.sink.is_empty() {
+                println!("  sink: {}", st.sink);
+            }
+            Ok(exitcode::OK)
+        }
+        other => Err(CliError::usage(format!(
+            "surround: expected on, off or status, got '{other}'"
+        ))),
+    }
+}
+
+/// `podctl eq curve [preset]` — the preset's magnitude response, drawn.
+fn eq_curve_cmd(args: &[String], out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    const SR: f64 = 48_000.0;
+    const N: usize = 72;
+
+    let pos: Vec<&str> = args
+        .iter()
+        .filter(|a| !a.starts_with('-'))
+        .map(String::as_str)
+        .collect();
+    let requested = pos.first().copied().unwrap_or("");
+    let preset = if requested.is_empty() {
+        let id = podctl::config::load().eq_preset;
+        if id.is_empty() {
+            None
+        } else {
+            podctl::eq::EqPreset::load(&id).ok().map(|(p, _)| p)
+        }
+    } else if requested == "off" || requested == "flat" {
+        None
+    } else {
+        Some(
+            podctl::eq::EqPreset::load(requested)
+                .map_err(|e| CliError::usage(format!("eq curve: {e}")))?
+                .0,
+        )
+    };
+
+    let fmin = 20.0f64;
+    let fmax = 20_000.0f64;
+    let mut points: Vec<(f64, f64)> = Vec::with_capacity(N);
+    for i in 0..N {
+        let t = i as f64 / (N - 1) as f64;
+        let f = fmin * (fmax / fmin).powf(t);
+        let db = preset
+            .as_ref()
+            .map(|p| podctl::eq::dsp::response_db(p, f, SR))
+            .unwrap_or(0.0);
+        points.push((f, db));
+    }
+
+    if out.json {
+        let arr: Vec<serde_json::Value> = points
+            .iter()
+            .map(|(f, db)| serde_json::json!({ "freq": f.round(), "db": (db * 100.0).round() / 100.0 }))
+            .collect();
+        Envelope::ok("eq_curve", arr).print(out.pretty);
+        return Ok(exitcode::OK);
+    }
+
+    let title = preset
+        .as_ref()
+        .map(|p| p.id.clone())
+        .unwrap_or_else(|| "off".into());
+    println!("EQ response · {title}");
+
+    let mut lo = points.iter().map(|(_, d)| *d).fold(f64::INFINITY, f64::min);
+    let mut hi = points
+        .iter()
+        .map(|(_, d)| *d)
+        .fold(f64::NEG_INFINITY, f64::max);
+    lo = lo.min(-6.0).floor().max(-30.0);
+    hi = hi.max(6.0).ceil().min(18.0);
+    if hi - lo < 2.0 {
+        hi = lo + 2.0;
+    }
+
+    const H: usize = 16;
+    let mut grid = vec![vec![' '; N]; H];
+    // 0 dB line
+    let zero_row = (((hi - 0.0) / (hi - lo)) * (H - 1) as f64).round() as isize;
+    if zero_row >= 0 && (zero_row as usize) < H {
+        for c in grid[zero_row as usize].iter_mut() {
+            *c = '─';
+        }
+    }
+    for (i, (_, db)) in points.iter().enumerate() {
+        let d = db.clamp(lo, hi);
+        let row = (((hi - d) / (hi - lo)) * (H - 1) as f64).round() as usize;
+        let row = row.min(H - 1);
+        grid[row][i] = '•';
+    }
+    for (r, row) in grid.iter().enumerate() {
+        let db = hi - (r as f64 / (H - 1) as f64) * (hi - lo);
+        let label = if r == 0 || r == H - 1 || (r as isize) == zero_row {
+            format!("{db:+5.0}")
+        } else {
+            "     ".to_string()
+        };
+        let line: String = row.iter().collect();
+        println!("{label} ┤{line}");
+    }
+    println!("      └{}", "─".repeat(N));
+    println!(
+        "       20Hz{}200{}2k{}20kHz",
+        " ".repeat(8),
+        " ".repeat(10),
+        " ".repeat(11)
+    );
+    if let Some(p) = &preset
+        && !p.description.is_empty()
+    {
+        println!("  {}", p.description);
+    }
+    Ok(exitcode::OK)
 }
 
 #[cfg(test)]

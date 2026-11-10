@@ -179,6 +179,12 @@ fn settings_line(s: &DeviceState) -> String {
     if let Some(v) = set.chime_volume {
         parts.push(format!("chime {v}"));
     }
+    if let Some(v) = set.volume_swipe {
+        parts.push(format!("swipe {}", on_off(v)));
+    }
+    if let Some(v) = set.adaptive_volume {
+        parts.push(format!("adaptive-volume {}", on_off(v)));
+    }
     if let Some(lr) = set.loud_sound_reduction {
         parts.push(format!("loud-reduction {}", on_off(lr)));
     }

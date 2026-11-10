@@ -337,6 +337,10 @@ pub struct PodSettings {
     pub custom_name: Option<String>,
     pub one_bud_anc: Option<bool>,
     pub chime_volume: Option<u8>,
+    #[serde(default)]
+    pub volume_swipe: Option<bool>,
+    #[serde(default)]
+    pub adaptive_volume: Option<bool>,
     pub auto_anc_level: Option<u8>,
 }
 

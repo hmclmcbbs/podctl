@@ -34,6 +34,8 @@ pub mod setting {
     pub const CHIME_VOLUME: u8 = 0x1f; // 0..100 (?)
     pub const CONV_AWARE: u8 = 0x28; // 1=enabled, 2=disabled
     pub const AUTO_ANC_LEVEL: u8 = 0x2e; // 0..100
+    pub const VOLUME_SWIPE: u8 = 0x25; // 1=enabled, 2=disabled
+    pub const ADAPTIVE_VOLUME: u8 = 0x26; // 1=enabled, 2=disabled
 }
 
 /// Battery component IDs (in the 0x04 BATTERY notification).

@@ -170,6 +170,10 @@ pub const COMMANDS: &[Cmd] = &[
         "how much noise Adaptive lets in", Ready),
     cmd!("chime", &["chime-volume"], BUDS, &[req("0..100", &[])], &[],
         "volume of the bud's tones", Ready),
+    cmd!("volume-swipe", &["swipe"], BUDS, &[req("on|off", ON_OFF)], &[],
+        "stem volume swipe", Ready),
+    cmd!("adaptive-volume", &["vol-adaptive"], BUDS, &[req("on|off", ON_OFF)], &[],
+        "adaptive volume", Ready),
 
     cmd!("connect", &[], BLUETOOTH, &[], &[], "bring the link up", Ready),
     cmd!("disconnect", &["dc"], BLUETOOTH, &[], &[], "drop the link", Ready),
@@ -195,8 +199,10 @@ pub const COMMANDS: &[Cmd] = &[
         "make them the default sink", Ready),
     cmd!("latency", &[], AUDIO, &[req("ms", &[])], &[],
         "output latency offset", Ready),
+    cmd!("surround", &[], AUDIO, &[opt("on|off", ON_OFF)], &[],
+        "7.1 virtual surround (HRTF)", Ready),
     cmd!("eq", &[], AUDIO,
-        &[opt("preset|off|list|import", &[]), opt("file", &[])],
+        &[opt("preset|off|list|import|curve", &[]), opt("file", &[])],
         "[--apply]", &["--apply"],
         "parametric equalizer", Ready),
 

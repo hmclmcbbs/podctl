@@ -17,6 +17,7 @@ pub mod l2cap;
 pub mod logging;
 pub mod mic;
 pub mod model;
+pub mod surround;
 pub mod xdg;
 
 pub use caps::{Capabilities, Model};

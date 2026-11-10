@@ -19,6 +19,8 @@ _podctl() {
         'one-bud-anc:keep ANC with one bud in'
         'auto-anc:how much noise Adaptive lets in'
         'chime:volume of the buds tones'
+        'volume-swipe:stem volume swipe'
+        'adaptive-volume:adaptive volume'
         'connect:bring the link up'
         'disconnect:drop the link'
         'pair:pair AirPods in pairing mode'
@@ -32,6 +34,7 @@ _podctl() {
         'codec:A2DP codec'
         'default:make them the default sink'
         'latency:output latency offset'
+        'surround:7.1 virtual surround (HRTF)'
         'eq:parametric equalizer'
         'watch:live event stream'
         'meter:live RMS / peak meter'
@@ -60,6 +63,8 @@ _podctl() {
         'obanc:one-bud-anc'
         'anc-strength:auto-anc'
         'chime-volume:chime'
+        'swipe:volume-swipe'
+        'vol-adaptive:adaptive-volume'
         'dc:disconnect'
         'forget:unpair'
         'ls:list'
@@ -141,6 +146,16 @@ _podctl() {
                 1) compadd less-noise default more-noise ;;
             esac
             ;;
+        volume-swipe|swipe)
+            case $argpos in
+                1) compadd on off ;;
+            esac
+            ;;
+        adaptive-volume|vol-adaptive)
+            case $argpos in
+                1) compadd on off ;;
+            esac
+            ;;
         pair)
             case $argpos in
                 1) compadd --yes -y ;;
@@ -170,6 +185,11 @@ _podctl() {
         codec)
             case $argpos in
                 1) compadd sbc aac aptx aptx_hd ldac ;;
+            esac
+            ;;
+        surround)
+            case $argpos in
+                1) compadd on off ;;
             esac
             ;;
         eq)
@@ -220,7 +240,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
+                1) compadd status battery ping mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency surround eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
             esac
             ;;
     esac

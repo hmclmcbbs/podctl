@@ -56,6 +56,7 @@ const EQ_MENU: i32 = 71;
 const EQ_OFF: i32 = 72;
 const MIC_SRC: i32 = 73;
 const BLE_SWITCH: i32 = 74;
+const EQ_CURVE: i32 = 75;
 /// Preset radio rows: `EQ_PRESET_BASE + index`, ids 100..200.
 const EQ_PRESET_BASE: i32 = 100;
 const SEP_LINK: i32 = 60;
@@ -317,6 +318,7 @@ impl Menu {
                     warn!(error = %e, "write ble");
                 }
             }
+            EQ_CURVE => show_eq_curve(),
             _ if (EQ_PRESET_BASE..EQ_PRESET_BASE + 100).contains(&id) => {
                 let idx = (id - EQ_PRESET_BASE) as usize;
                 if let Some(preset) = s.eq_presets.get(idx).cloned() {
@@ -395,6 +397,26 @@ impl Menu {
         }
         stale
     }
+}
+
+/// Open the current EQ response in a terminal window.
+fn show_eq_curve() {
+    let script = "podctl eq curve; printf '\\nPress Enter to close…'; read -r _";
+    let terminals: &[(&str, &[&str])] = &[
+        ("kitty", &["--title", "podctl EQ curve", "-e", "sh", "-c"]),
+        ("foot", &["--title", "podctl EQ curve", "-e", "sh", "-c"]),
+        ("alacritty", &["-t", "podctl EQ curve", "-e", "sh", "-c"]),
+        ("wezterm", &["start", "--", "sh", "-c"]),
+        ("xterm", &["-T", "podctl EQ curve", "-e", "sh", "-c"]),
+    ];
+    for (bin, args) in terminals {
+        let mut cmd = std::process::Command::new(bin);
+        cmd.args(*args).arg(script);
+        if cmd.spawn().is_ok() {
+            return;
+        }
+    }
+    warn!("no terminal found to show the EQ curve");
 }
 
 fn set_mic(mic: MicSelection) {

@@ -93,11 +93,14 @@ pub fn print_verb(verb: &str) -> i32 {
         "default" => DEFAULT_SINK,
         "latency" => LATENCY,
         "eq" => EQ,
+        "surround" => SURROUND,
         "watch" => WATCH,
         "meter" => METER,
         "ble" => BLE,
         "one-bud-anc" => ONE_BUD_ANC,
         "chime" => CHIME,
+        "volume-swipe" => VOLUME_SWIPE_HELP,
+        "adaptive-volume" => ADAPTIVE_VOLUME_HELP,
         "auto-anc" => AUTO_ANC,
         "completion" => COMPLETION,
         "ping" => PING,
@@ -778,4 +781,34 @@ playing in stereo. Needs libfdk-aac and a PipeWire/PulseAudio server.
     podctl mic-source          show the current setting
     podctl mic-source on
     podctl mic-source off
+";
+
+const SURROUND: &str = "\
+podctl surround — host-side 7.1 virtual surround
+
+Creates an 8-channel \"AirPods 7.1 Virtual Surround\" sink whose output is
+rendered to headphones with real HRTF convolution (PipeWire's sofa
+spatializer, using /usr/share/libmysofa/default.sofa). The default output
+is pointed at it and already-playing streams are moved onto it; the chain
+itself plays to the AirPods.
+
+    podctl surround            show whether it is running
+    podctl surround on
+    podctl surround off        also hands the default sink back
+
+Requires a .sofa HRTF dataset (libmysofa) and PipeWire.
+";
+
+const VOLUME_SWIPE_HELP: &str = "\
+podctl volume-swipe — change volume by swiping the stem
+
+    podctl volume-swipe on
+    podctl volume-swipe off
+";
+
+const ADAPTIVE_VOLUME_HELP: &str = "\
+podctl adaptive-volume — adjust volume to the surroundings
+
+    podctl adaptive-volume on
+    podctl adaptive-volume off
 ";

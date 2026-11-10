@@ -47,6 +47,8 @@ pub fn dispatch(req: &Request) -> Response {
         | Request::SetOneBudAnc { .. }
         | Request::SetChimeVolume { .. }
         | Request::SetAutoAncLevel { .. }
+        | Request::SetVolumeSwipe { .. }
+        | Request::SetAdaptiveVolume { .. }
         | Request::EqGet
         | Request::EqSet { .. }
         | Request::EqList
