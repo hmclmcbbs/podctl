@@ -73,6 +73,15 @@ pub struct Daemon {
     /// Auto-connect bookkeeping: last attempt, and a window after a manual
     /// disconnect during which advertisements must not reconnect.
     auto_connect: std::sync::Mutex<AutoConnectState>,
+    /// Microphone status, kept out of `state` because the link loop rebuilds
+    /// that every poll and would wipe it (same reason EQ has its own Arc).
+    mic_state: std::sync::Arc<std::sync::RwLock<MicStatus>>,
+}
+
+#[derive(Clone, Default)]
+struct MicStatus {
+    status: String,
+    error: String,
 }
 
 #[derive(Default)]
@@ -103,6 +112,7 @@ impl Daemon {
             eq: tokio::sync::Mutex::new(None),
             mic_tx: std::sync::Mutex::new(None),
             auto_connect: std::sync::Mutex::new(AutoConnectState::default()),
+            mic_state: std::sync::Arc::new(std::sync::RwLock::new(MicStatus::default())),
         }
     }
 
@@ -160,14 +170,14 @@ impl Daemon {
 
     /// Publish microphone status for `status` / the CLI.
     pub async fn set_mic_status(&self, status: &str, error: impl Into<String>) {
-        let mut s = self.state.write().await;
         let error = error.into();
-        if s.mic_status == status && s.mic_error == error {
-            return;
+        if let Ok(mut m) = self.mic_state.write() {
+            if m.status == status && m.error == error {
+                return;
+            }
+            m.status = status.to_string();
+            m.error = error;
         }
-        s.mic_status = status.to_string();
-        s.mic_error = error;
-        Self::touch(&mut s);
     }
 
     /// Register a popup watcher for as long as the returned guard lives.
@@ -344,6 +354,13 @@ impl Daemon {
         s.eq_status = eq.status;
         s.eq_backend = eq.backend;
         s.eq_error = eq.error;
+        let mic = self
+            .mic_state
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        s.mic_status = mic.status;
+        s.mic_error = mic.error;
         s
     }
 

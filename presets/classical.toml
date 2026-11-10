@@ -1,0 +1,27 @@
+name = "Classical"
+description = "Neutral, airy and uncoloured"
+preamp = -2.0
+
+[[bands]]
+type = "lowshelf"
+freq = 60.0
+q = 0.7
+gain = 1.0
+
+[[bands]]
+type = "peaking"
+freq = 1000.0
+q = 1.0
+gain = -1.0
+
+[[bands]]
+type = "peaking"
+freq = 4000.0
+q = 1.5
+gain = 1.0
+
+[[bands]]
+type = "highshelf"
+freq = 8000.0
+q = 0.7
+gain = 1.0

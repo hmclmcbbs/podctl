@@ -116,7 +116,18 @@ pub(crate) async fn pull_status(state: &SharedState, wait: Option<Duration>) {
 
 async fn refresh_status(state: &SharedState, conn: &Connection, notifier: Option<&Notifier>) {
     pull_status(state, None).await;
+    refresh_eq_presets(state).await;
     notify_changed(state, conn, notifier).await;
+}
+
+/// Pull the EQ preset ids for the Settings submenu.
+async fn refresh_eq_presets(state: &SharedState) {
+    if crate::demo::active() {
+        return;
+    }
+    if let Ok(Response::EqPresets(ids)) = ipc::send(&Request::EqList).await {
+        state.write().await.eq_presets = ids;
+    }
 }
 
 async fn apply_status(state: &SharedState, ds: DeviceState) {
@@ -137,6 +148,11 @@ async fn apply_status(state: &SharedState, ds: DeviceState) {
     s.battery = ds.battery;
     s.settings = ds.settings;
     s.audio = ds.audio;
+    s.eq_preset = ds.eq_preset;
+    s.eq_status = ds.eq_status;
+    let cfg = podctl::config::load();
+    s.mic_source = cfg.mic_source;
+    s.ble = cfg.ble;
 }
 
 async fn apply_event(state: &SharedState, event: Event) {

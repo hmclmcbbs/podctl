@@ -51,6 +51,13 @@ const MIC: i32 = 52;
 const MIC_AUTO: i32 = 53;
 const MIC_LEFT: i32 = 54;
 const MIC_RIGHT: i32 = 55;
+const SETTINGS: i32 = 70;
+const EQ_MENU: i32 = 71;
+const EQ_OFF: i32 = 72;
+const MIC_SRC: i32 = 73;
+const BLE_SWITCH: i32 = 74;
+/// Preset radio rows: `EQ_PRESET_BASE + index`, ids 100..200.
+const EQ_PRESET_BASE: i32 = 100;
 const SEP_LINK: i32 = 60;
 const DISCONNECT: i32 = 61;
 const POPUP: i32 = 62;
@@ -294,6 +301,28 @@ impl Menu {
             POPUP => ipc::dispatch("Opening the bubble", Request::ShowPopup),
             START_DAEMON => start_daemon(),
             QUIT => self.quit.notify_one(),
+            EQ_OFF => ipc::dispatch(
+                "Turning the equalizer off",
+                Request::EqSet {
+                    preset: String::new(),
+                },
+            ),
+            MIC_SRC => {
+                if let Err(e) = podctl::config::set_mic_source(!s.mic_source) {
+                    warn!(error = %e, "write mic_source");
+                }
+            }
+            BLE_SWITCH => {
+                if let Err(e) = podctl::config::set_ble(!s.ble) {
+                    warn!(error = %e, "write ble");
+                }
+            }
+            _ if (EQ_PRESET_BASE..EQ_PRESET_BASE + 100).contains(&id) => {
+                let idx = (id - EQ_PRESET_BASE) as usize;
+                if let Some(preset) = s.eq_presets.get(idx).cloned() {
+                    ipc::dispatch("Changing the EQ preset", Request::EqSet { preset });
+                }
+            }
             _ => {
                 if let Some(&(_, percent)) = VOL_STEPS.iter().find(|(i, _)| *i == id) {
                     ipc::dispatch("Changing the volume", Request::SetVolume { percent });
@@ -591,6 +620,25 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
                 ),
             ],
         ),
+        submenu(SETTINGS, text("Settings", true).shown(up), {
+            let eq_label = if s.eq_preset.is_empty() {
+                "Equalizer: off".to_string()
+            } else {
+                format!("Equalizer: {}", s.eq_preset)
+            };
+            let mut eq_children = vec![node(EQ_OFF, radio("Off", s.eq_preset.is_empty()))];
+            for (i, id) in s.eq_presets.iter().enumerate() {
+                eq_children.push(node(
+                    EQ_PRESET_BASE + i as i32,
+                    radio(id, s.eq_preset == *id),
+                ));
+            }
+            vec![
+                submenu(EQ_MENU, text(&eq_label, true), eq_children),
+                node(MIC_SRC, check("Microphone source", s.mic_source)),
+                node(BLE_SWITCH, check("Listen for case (BLE)", s.ble)),
+            ]
+        }),
         node(SEP_LINK, separator()),
         node(DISCONNECT, text("Disconnect", true).shown(on)),
         node(
@@ -827,6 +875,7 @@ mod tests {
                 "Volume 45%",
                 "Audio Output",
                 "More",
+                "Settings",
                 "---",
                 "Disconnect",
                 "---",
@@ -850,6 +899,8 @@ mod tests {
                 "---",
                 "Connect",
                 "---",
+                "Settings",
+                "---",
                 "Quit",
             ]
         );
@@ -869,6 +920,8 @@ mod tests {
                 "Not paired",
                 "---",
                 "Not paired — run 'podctl pair'",
+                "---",
+                "Settings",
                 "---",
                 "Quit",
             ]

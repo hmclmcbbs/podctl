@@ -170,6 +170,10 @@ pub fn set_autoconnect(on: bool) -> std::io::Result<()> {
     set("autoconnect", &on.to_string())
 }
 
+pub fn set_mic_source(on: bool) -> std::io::Result<()> {
+    set("mic_source", &on.to_string())
+}
+
 /// Write one key, keeping whatever else the file holds.
 fn set(key: &str, value: &str) -> std::io::Result<()> {
     let p = path();

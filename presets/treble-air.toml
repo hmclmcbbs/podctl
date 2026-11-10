@@ -1,0 +1,21 @@
+name = "Air & Detail"
+description = "Opens up the top octave for sparkle"
+preamp = -4.0
+
+[[bands]]
+type = "peaking"
+freq = 3000.0
+q = 1.5
+gain = -1.0
+
+[[bands]]
+type = "highshelf"
+freq = 8000.0
+q = 0.7
+gain = 4.0
+
+[[bands]]
+type = "peaking"
+freq = 12000.0
+q = 1.0
+gain = 2.0

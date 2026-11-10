@@ -36,6 +36,22 @@ const BUILTIN: &[(&str, &str)] = &[
         "airpods-pro-crinacle",
         include_str!("../../presets/airpods-pro-crinacle.toml"),
     ),
+    (
+        "bass-extreme",
+        include_str!("../../presets/bass-extreme.toml"),
+    ),
+    ("sub-bass", include_str!("../../presets/sub-bass.toml")),
+    (
+        "vocal-forward",
+        include_str!("../../presets/vocal-forward.toml"),
+    ),
+    ("treble-air", include_str!("../../presets/treble-air.toml")),
+    ("podcast", include_str!("../../presets/podcast.toml")),
+    ("rock", include_str!("../../presets/rock.toml")),
+    ("jazz", include_str!("../../presets/jazz.toml")),
+    ("classical", include_str!("../../presets/classical.toml")),
+    ("electronic", include_str!("../../presets/electronic.toml")),
+    ("hip-hop", include_str!("../../presets/hip-hop.toml")),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -266,7 +282,7 @@ impl EqPreset {
         let path = dir.join(format!("{}.toml", self.id));
         let text = toml::to_string_pretty(self).map_err(|e| PresetError::Invalid(e.to_string()))?;
         let tmp = path.with_extension("toml.tmp");
-        std::fs::write(&tmp, format!("# airpods-helper EQ preset\n{text}"))?;
+        std::fs::write(&tmp, format!("# podctl EQ preset\n{text}"))?;
         std::fs::rename(&tmp, &path)?;
         Ok(path)
     }

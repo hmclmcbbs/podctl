@@ -22,6 +22,15 @@ pub struct TrayState {
     pub low_battery_threshold: u8,
     /// When the last full status came in.
     pub pulled: Option<Instant>,
+    /// Active EQ preset id ("" = off).
+    pub eq_preset: String,
+    /// off | active | waiting | error | unsupported
+    pub eq_status: String,
+    /// Preset ids the daemon knows, for the Settings > Equalizer submenu.
+    pub eq_presets: Vec<String>,
+    /// Config flags shown as checks in Settings.
+    pub mic_source: bool,
+    pub ble: bool,
 }
 
 impl TrayState {

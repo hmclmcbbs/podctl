@@ -1,0 +1,21 @@
+name = "Sub-Bass Focus"
+description = "Rumble below 60 Hz without muddying mids"
+preamp = -5.0
+
+[[bands]]
+type = "lowshelf"
+freq = 45.0
+q = 0.7
+gain = 5.0
+
+[[bands]]
+type = "peaking"
+freq = 30.0
+q = 0.8
+gain = 3.0
+
+[[bands]]
+type = "peaking"
+freq = 120.0
+q = 1.0
+gain = -1.0

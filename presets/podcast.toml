@@ -1,0 +1,33 @@
+name = "Podcast / Speech"
+description = "Cuts rumble, lifts intelligibility"
+preamp = -4.0
+
+[[bands]]
+type = "highpass"
+freq = 80.0
+q = 0.7
+gain = 0.0
+
+[[bands]]
+type = "lowshelf"
+freq = 200.0
+q = 0.7
+gain = -2.0
+
+[[bands]]
+type = "peaking"
+freq = 150.0
+q = 1.0
+gain = -2.0
+
+[[bands]]
+type = "peaking"
+freq = 1800.0
+q = 1.2
+gain = 3.0
+
+[[bands]]
+type = "peaking"
+freq = 3500.0
+q = 1.5
+gain = 2.0
