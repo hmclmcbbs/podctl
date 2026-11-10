@@ -9,7 +9,7 @@ _podctl() {
         cword=$COMP_CWORD
     fi
 
-    local cmds="status s battery b bat ping history stats mode m conv c spatial ear ear-detection mic mic-source loud-reduction loud press tone-on-press tone rename one-bud-anc obanc auto-anc anc-strength chime chime-volume volume-swipe swipe adaptive-volume vol-adaptive connect disconnect dc pair unpair forget list ls auto-connect auto icloud volume v vol mute profile p codec default default-sink latency surround eq watch w meter ble tray popup reboot doctor config prompt completion debug install uninstall help version"
+    local cmds="status s battery b bat ping history stats mode m conv c spatial ear ear-detection mic mic-source loud-reduction loud press tone-on-press tone rename one-bud-anc obanc auto-anc anc-strength chime chime-volume volume-swipe swipe adaptive-volume vol-adaptive connect disconnect dc pair unpair forget list ls auto-connect auto icloud volume v vol mute profile p codec default default-sink latency crossfeed xf balance bal mono surround eq watch w meter ble tray popup reboot doctor config prompt completion debug install uninstall help version"
     local globals="--json --pretty --verbose -v --help -h --version"
 
     local i vi=0 verb=""
@@ -121,6 +121,11 @@ _podctl() {
             1) COMPREPLY=( $(compgen -W "sbc aac aptx aptx_hd ldac" -- "$cur") );;
             esac
             ;;
+        mono)
+            case $argpos in
+            1) COMPREPLY=( $(compgen -W "on off" -- "$cur") );;
+            esac
+            ;;
         surround)
             case $argpos in
             1) COMPREPLY=( $(compgen -W "on off" -- "$cur") );;
@@ -179,7 +184,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-            1) COMPREPLY=( $(compgen -W "status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version" -- "$cur") );;
+            1) COMPREPLY=( $(compgen -W "status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version" -- "$cur") );;
             esac
             ;;
     esac

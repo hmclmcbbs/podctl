@@ -135,6 +135,13 @@ pub enum Request {
     },
     ShowPopup,
 
+    /// Output effects (crossfeed/balance/mono).
+    SetEffects {
+        crossfeed: bool,
+        crossfeed_strength: u8,
+        balance: i8,
+        mono: bool,
+    },
     /// EQ: current preset/status/backend.
     EqGet,
     /// Select an EQ preset ("" = off).

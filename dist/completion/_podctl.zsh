@@ -36,6 +36,9 @@ _podctl() {
         'codec:A2DP codec'
         'default:make them the default sink'
         'latency:output latency offset'
+        'crossfeed:speaker-like stereo crossfeed'
+        'balance:left/right balance'
+        'mono:mono downmix'
         'surround:7.1 virtual surround (HRTF)'
         'eq:parametric equalizer'
         'watch:live event stream'
@@ -78,6 +81,8 @@ _podctl() {
         'vol:volume'
         'p:profile'
         'default-sink:default'
+        'xf:crossfeed'
+        'bal:balance'
         'w:watch'
     )
 
@@ -192,6 +197,11 @@ _podctl() {
                 1) compadd sbc aac aptx aptx_hd ldac ;;
             esac
             ;;
+        mono)
+            case $argpos in
+                1) compadd on off ;;
+            esac
+            ;;
         surround)
             case $argpos in
                 1) compadd on off ;;
@@ -250,7 +260,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
+                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
             esac
             ;;
     esac

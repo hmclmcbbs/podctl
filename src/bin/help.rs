@@ -94,6 +94,9 @@ pub fn print_verb(verb: &str) -> i32 {
         "latency" => LATENCY,
         "eq" => EQ,
         "surround" => SURROUND,
+        "crossfeed" => CROSSFEED,
+        "balance" => BALANCE,
+        "mono" => MONO,
         "watch" => WATCH,
         "meter" => METER,
         "ble" => BLE,
@@ -851,4 +854,31 @@ const STATS_HELP: &str = "\
 podctl stats — connection statistics
 
 Sessions, total connected time and the last time the AirPods connected.
+";
+
+const CROSSFEED: &str = "\
+podctl crossfeed — speaker-like stereo on headphones
+
+Mixes a little of each channel into the other so hard-panned music sounds
+like it comes from speakers in front of you instead of inside your head.
+
+    podctl crossfeed on
+    podctl crossfeed 40        on, 40% mix
+    podctl crossfeed off
+";
+
+const BALANCE: &str = "\
+podctl balance — left/right balance, -100..100
+
+Positive moves the image to the left, negative to the right. 0 is centred.
+
+    podctl balance 0
+    podctl balance -30
+";
+
+const MONO: &str = "\
+podctl mono — downmix both channels to mono
+
+    podctl mono on
+    podctl mono off
 ";

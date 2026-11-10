@@ -387,6 +387,14 @@ pub struct DeviceState {
     #[serde(default)]
     pub mic_source_enabled: bool,
     #[serde(default)]
+    pub crossfeed: bool,
+    #[serde(default)]
+    pub crossfeed_strength: u8,
+    #[serde(default)]
+    pub balance: i8,
+    #[serde(default)]
+    pub mono: bool,
+    #[serde(default)]
     pub mic_error: String,
     pub updated_at: i64,
 }

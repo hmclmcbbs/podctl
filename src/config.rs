@@ -54,6 +54,12 @@ pub struct Config {
     /// Offer the "AirPods Microphone" source (AAC-ELD over AAP, A2DP keeps
     /// playing in stereo).
     pub mic_source: bool,
+    /// Crossfeed (speaker-like stereo) for the output effects.
+    pub crossfeed: bool,
+    pub crossfeed_strength: u8,
+    /// -100..100, positive toward the left ear.
+    pub balance: i8,
+    pub mono: bool,
     /// Connect automatically when the buds' case announces itself ("iCloud
     /// auto-pair"): opening the case brings the link up without a keystroke.
     pub autoconnect: bool,
@@ -68,12 +74,26 @@ impl Default for Config {
             eq_preset: String::new(),
             eq_backend: EqBackendChoice::Auto,
             mic_source: true,
+            crossfeed: false,
+            crossfeed_strength: 30,
+            balance: 0,
+            mono: false,
             autoconnect: true,
         }
     }
 }
 
 impl Config {
+    /// The cross-channel output effects, as the EQ manager wants them.
+    pub fn effects(&self) -> crate::eq::Effects {
+        crate::eq::Effects {
+            crossfeed: self.crossfeed,
+            crossfeed_strength: self.crossfeed_strength,
+            balance: self.balance,
+            mono: self.mono,
+        }
+    }
+
     /// The settings podctl answers for itself. The rest of `PodSettings`
     /// stays unknown until the device reports it.
     pub fn pod_settings(&self) -> PodSettings {
@@ -135,6 +155,26 @@ fn from_text(text: &str) -> Config {
                     cfg.mic_source = on;
                 }
             }
+            "crossfeed" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.crossfeed = on;
+                }
+            }
+            "crossfeed_strength" => {
+                if let Ok(n) = v.parse::<u8>() {
+                    cfg.crossfeed_strength = n;
+                }
+            }
+            "balance" => {
+                if let Ok(n) = v.parse::<i8>() {
+                    cfg.balance = n;
+                }
+            }
+            "mono" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.mono = on;
+                }
+            }
             "autoconnect" => {
                 if let Some(on) = parse_bool(v) {
                     cfg.autoconnect = on;
@@ -164,6 +204,22 @@ pub fn set_eq_preset(preset: &str) -> std::io::Result<()> {
 
 pub fn set_eq_backend(choice: EqBackendChoice) -> std::io::Result<()> {
     set("eq_backend", &format!("\"{}\"", choice.as_str()))
+}
+
+pub fn set_crossfeed(on: bool) -> std::io::Result<()> {
+    set("crossfeed", &on.to_string())
+}
+
+pub fn set_crossfeed_strength(n: u8) -> std::io::Result<()> {
+    set("crossfeed_strength", &n.to_string())
+}
+
+pub fn set_balance(n: i8) -> std::io::Result<()> {
+    set("balance", &n.to_string())
+}
+
+pub fn set_mono(on: bool) -> std::io::Result<()> {
+    set("mono", &on.to_string())
 }
 
 pub fn set_autoconnect(on: bool) -> std::io::Result<()> {

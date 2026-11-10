@@ -99,6 +99,19 @@ fn render_full(s: &DeviceState, bars: bool) -> String {
             &format!("{preset}  {} · {}", s.eq_status, s.eq_backend),
         );
     }
+    let mut fx: Vec<String> = Vec::new();
+    if s.crossfeed {
+        fx.push(format!("crossfeed {}", s.crossfeed_strength));
+    }
+    if s.balance != 0 {
+        fx.push(format!("balance {}", s.balance));
+    }
+    if s.mono {
+        fx.push("mono".into());
+    }
+    if !fx.is_empty() {
+        b.row("effects", &fx.join(" · "));
+    }
     if !s.mic_status.is_empty() {
         let mut v = s.mic_status.clone();
         if !s.mic_error.is_empty() {

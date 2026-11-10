@@ -386,16 +386,24 @@ impl Daemon {
             .clone();
         s.mic_status = mic.status;
         s.mic_error = mic.error;
-        s.mic_source_enabled = podctl::config::load().mic_source;
+        let cfg = podctl::config::load();
+        s.mic_source_enabled = cfg.mic_source;
+        s.crossfeed = cfg.crossfeed;
+        s.crossfeed_strength = cfg.crossfeed_strength;
+        s.balance = cfg.balance;
+        s.mono = cfg.mono;
         s
     }
 
     /// Start the EQ manager and apply the preset saved in the config.
     pub async fn eq_init(self: &Arc<Self>) {
         let cfg = podctl::config::load();
-        let mut mgr =
-            podctl::eq::EqManager::new(std::sync::Arc::clone(&self.eq_status), cfg.eq_backend)
-                .await;
+        let mut mgr = podctl::eq::EqManager::new(
+            std::sync::Arc::clone(&self.eq_status),
+            cfg.eq_backend,
+            cfg.effects(),
+        )
+        .await;
         if !cfg.eq_preset.is_empty()
             && let Ok((preset, _)) = podctl::eq::EqPreset::load(&cfg.eq_preset)
         {
@@ -420,6 +428,29 @@ impl Daemon {
         };
         mgr.select(preset).await;
         podctl::config::set_eq_preset(&id).map_err(|e| e.to_string())
+    }
+
+    async fn set_effects(
+        &self,
+        crossfeed: bool,
+        crossfeed_strength: u8,
+        balance: i8,
+        mono: bool,
+    ) -> Response {
+        let effects = podctl::eq::Effects {
+            crossfeed,
+            crossfeed_strength,
+            balance,
+            mono,
+        };
+        if let Some(mgr) = self.eq.lock().await.as_mut() {
+            mgr.set_effects(effects).await;
+        }
+        let _ = podctl::config::set_crossfeed(crossfeed);
+        let _ = podctl::config::set_crossfeed_strength(crossfeed_strength);
+        let _ = podctl::config::set_balance(balance);
+        let _ = podctl::config::set_mono(mono);
+        Response::ok_done()
     }
 
     /// Current EQ info for the CLI.
@@ -626,6 +657,16 @@ impl Daemon {
                 } else {
                     Response::err(NO_POPUP)
                 }
+            }
+
+            Request::SetEffects {
+                crossfeed,
+                crossfeed_strength,
+                balance,
+                mono,
+            } => {
+                self.set_effects(crossfeed, crossfeed_strength, balance, mono)
+                    .await
             }
 
             Request::EqGet => Response::Eq(self.eq_info().await),

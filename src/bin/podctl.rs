@@ -586,6 +586,54 @@ fn parse_verb(verb: &str, rest: &[String]) -> Result<Request, CliError> {
             on: parse_on_off(rest, verb)?,
         },
 
+        "crossfeed" | "xf" => {
+            let cfg = podctl::config::load();
+            let (mut on, mut strength) = (cfg.crossfeed, cfg.crossfeed_strength);
+            match rest.first().map(String::as_str) {
+                Some("on") => on = true,
+                Some("off") => on = false,
+                Some(raw) => match raw.parse::<u8>() {
+                    Ok(n) => {
+                        on = true;
+                        strength = n.min(80);
+                    }
+                    Err(_) => return Err(bad_value(verb, 0, raw)),
+                },
+                None => {}
+            }
+            Request::SetEffects {
+                crossfeed: on,
+                crossfeed_strength: strength,
+                balance: cfg.balance,
+                mono: cfg.mono,
+            }
+        }
+        "balance" | "bal" => {
+            let raw = require_arg(rest, verb)?;
+            let n: i8 = raw
+                .parse()
+                .ok()
+                .filter(|n| (-100..=100).contains(n))
+                .ok_or_else(|| bad_value(verb, 0, raw))?;
+            let cfg = podctl::config::load();
+            Request::SetEffects {
+                crossfeed: cfg.crossfeed,
+                crossfeed_strength: cfg.crossfeed_strength,
+                balance: n,
+                mono: cfg.mono,
+            }
+        }
+        "mono" => {
+            let on = parse_on_off(rest, verb)?;
+            let cfg = podctl::config::load();
+            Request::SetEffects {
+                crossfeed: cfg.crossfeed,
+                crossfeed_strength: cfg.crossfeed_strength,
+                balance: cfg.balance,
+                mono: on,
+            }
+        }
+
         "eq" => {
             let pos: Vec<&str> = rest
                 .iter()

@@ -221,6 +221,15 @@ a running daemon notices a change within a few seconds.
 .B ping
 Daemon health check.
 .TP
+.BR crossfeed " [" on|off|0..80 "]"
+Mix a little of each channel into the other (speaker-like stereo).
+.TP
+.BI "balance " "-100..100"
+Left/right balance; positive toward the left ear.
+.TP
+.BR mono " [" on|off "]"
+Downmix to mono.
+.TP
 .B history
 Battery levels over time, sampled by the daemon when they change.
 .TP

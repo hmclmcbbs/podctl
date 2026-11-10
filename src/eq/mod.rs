@@ -22,6 +22,23 @@ use tracing::{info, warn};
 use crate::config::EqBackendChoice;
 pub use preset::{EqBand, EqPreset, FilterType, PresetError, Source};
 
+/// Cross-channel output effects applied after the EQ.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Effects {
+    pub crossfeed: bool,
+    /// 1..80 percent of the opposite channel mixed in.
+    pub crossfeed_strength: u8,
+    /// -100 (all right) .. 100 (all left).
+    pub balance: i8,
+    pub mono: bool,
+}
+
+impl Effects {
+    pub fn is_empty(&self) -> bool {
+        !self.crossfeed && self.balance == 0 && !self.mono
+    }
+}
+
 /// Bluetooth MAC, e.g. `AA:BB:CC:DD:EE:FF`. airpods-helper used `bluer`'s
 /// `Address`; podctl keeps the address as a plain string, so the EQ code
 /// takes the same shape.
@@ -177,6 +194,7 @@ async fn run(
     preset: EqPreset,
     address: Address,
     choice: EqBackendChoice,
+    effects: Effects,
     status: StatusSink,
     restore: Restore,
 ) {
@@ -202,12 +220,18 @@ async fn run(
                 preset,
                 address,
                 backend == Backend::PipeWire,
+                effects,
                 status,
                 restore.pipewire,
             )
             .await
         }
-        Backend::PulseAudio => pulse::supervise(preset, address, status, restore.pulse).await,
+        Backend::PulseAudio => {
+            if !effects.is_empty() {
+                warn!("crossfeed/balance/mono are only implemented on the PipeWire backend");
+            }
+            pulse::supervise(preset, address, status, restore.pulse).await
+        }
         Backend::None => unreachable!(),
     }
 }
@@ -216,12 +240,17 @@ pub struct EqManager {
     status: StatusSink,
     choice: EqBackendChoice,
     preset: Option<EqPreset>,
+    effects: Effects,
     device: Option<Address>,
     task: Option<(JoinHandle<()>, Restore)>,
 }
 
 impl EqManager {
-    pub async fn new(status: Arc<std::sync::RwLock<EqStatus>>, choice: EqBackendChoice) -> Self {
+    pub async fn new(
+        status: Arc<std::sync::RwLock<EqStatus>>,
+        choice: EqBackendChoice,
+        effects: Effects,
+    ) -> Self {
         pipewire::remove_legacy_dropin().await;
         pipewire::cleanup_stale().await;
         if pulse::detect().await {
@@ -231,6 +260,7 @@ impl EqManager {
             status: StatusSink::new(status),
             choice,
             preset: None,
+            effects,
             device: None,
             task: None,
         };
@@ -256,6 +286,12 @@ impl EqManager {
         self.restart().await;
     }
 
+    /// Change the cross-channel effects and rebuild the chain.
+    pub async fn set_effects(&mut self, effects: Effects) {
+        self.effects = effects;
+        self.restart().await;
+    }
+
     /// The AirPods' audio connection came up (`Some`) or went away (`None`).
     pub async fn set_device(&mut self, device: Option<Address>) {
         if self.device == device {
@@ -275,7 +311,7 @@ impl EqManager {
             self.publish_idle();
             return;
         };
-        if preset.is_flat() {
+        if preset.is_flat() && self.effects.is_empty() {
             info!("EQ preset '{}' is flat; no filter needed", preset.id);
             self.status.active();
             return;
@@ -294,6 +330,7 @@ impl EqManager {
             preset,
             address,
             self.choice,
+            self.effects,
             self.status.clone(),
             restore.clone(),
         ));
