@@ -153,6 +153,10 @@ async fn apply_status(state: &SharedState, ds: DeviceState) {
     let cfg = podctl::config::load();
     s.mic_source = cfg.mic_source;
     s.ble = cfg.ble;
+    s.crossfeed = cfg.crossfeed;
+    s.balance = cfg.balance;
+    s.mono = cfg.mono;
+    s.surround = podctl::surround::is_running();
 }
 
 async fn apply_event(state: &SharedState, event: Event) {

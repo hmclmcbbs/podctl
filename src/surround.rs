@@ -210,6 +210,11 @@ fn alive(pid: i32) -> bool {
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
+/// Cheap liveness check (state file + pid), no subprocess.
+pub fn is_running() -> bool {
+    alive(load_state().unwrap_or_default().pid)
+}
+
 pub fn status() -> Status {
     let state = load_state().unwrap_or_default();
     let running = alive(state.pid) || sink_exists(SINK_NAME);

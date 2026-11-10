@@ -31,6 +31,10 @@ pub struct TrayState {
     /// Config flags shown as checks in Settings.
     pub mic_source: bool,
     pub ble: bool,
+    pub crossfeed: bool,
+    pub balance: i8,
+    pub mono: bool,
+    pub surround: bool,
 }
 
 impl TrayState {

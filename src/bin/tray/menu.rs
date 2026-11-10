@@ -57,6 +57,11 @@ const EQ_OFF: i32 = 72;
 const MIC_SRC: i32 = 73;
 const BLE_SWITCH: i32 = 74;
 const EQ_CURVE: i32 = 75;
+const CROSSFEED: i32 = 76;
+const MONO: i32 = 77;
+const SURROUND: i32 = 78;
+const BALANCE_MENU: i32 = 79;
+const BALANCE_STEPS: [(i32, i8); 5] = [(200, -50), (201, -25), (202, 0), (203, 25), (204, 50)];
 /// Preset radio rows: `EQ_PRESET_BASE + index`, ids 100..200.
 const EQ_PRESET_BASE: i32 = 100;
 const SEP_LINK: i32 = 60;
@@ -319,6 +324,64 @@ impl Menu {
                 }
             }
             EQ_CURVE => show_eq_curve(),
+            CROSSFEED => {
+                let cfg = podctl::config::load();
+                let on = !cfg.crossfeed;
+                let _ = podctl::config::set_crossfeed(on);
+                ipc::dispatch(
+                    "Crossfeed",
+                    Request::SetEffects {
+                        crossfeed: on,
+                        crossfeed_strength: cfg.crossfeed_strength,
+                        balance: cfg.balance,
+                        mono: cfg.mono,
+                    },
+                );
+            }
+            MONO => {
+                let cfg = podctl::config::load();
+                let on = !cfg.mono;
+                let _ = podctl::config::set_mono(on);
+                ipc::dispatch(
+                    "Mono",
+                    Request::SetEffects {
+                        crossfeed: cfg.crossfeed,
+                        crossfeed_strength: cfg.crossfeed_strength,
+                        balance: cfg.balance,
+                        mono: on,
+                    },
+                );
+            }
+            SURROUND => {
+                tokio::spawn(async move {
+                    let _ = tokio::task::spawn_blocking(|| {
+                        if podctl::surround::is_running() {
+                            podctl::surround::disable()
+                        } else {
+                            podctl::surround::enable()
+                        }
+                    })
+                    .await;
+                });
+            }
+            _ if BALANCE_STEPS.iter().any(|(i, _)| *i == id) => {
+                let value = BALANCE_STEPS
+                    .iter()
+                    .find(|(i, _)| *i == id)
+                    .map(|(_, v)| *v)
+                    .unwrap_or(0);
+                let cfg = podctl::config::load();
+                let _ = podctl::config::set_balance(value);
+                ipc::dispatch(
+                    "Balance",
+                    Request::SetEffects {
+                        crossfeed: cfg.crossfeed,
+                        crossfeed_strength: cfg.crossfeed_strength,
+                        balance: value,
+                        mono: cfg.mono,
+                    },
+                );
+            }
             _ if (EQ_PRESET_BASE..EQ_PRESET_BASE + 100).contains(&id) => {
                 let idx = (id - EQ_PRESET_BASE) as usize;
                 if let Some(preset) = s.eq_presets.get(idx).cloned() {
@@ -659,6 +722,17 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
                 submenu(EQ_MENU, text(&eq_label, true), eq_children),
                 node(MIC_SRC, check("Microphone source", s.mic_source)),
                 node(BLE_SWITCH, check("Listen for case (BLE)", s.ble)),
+                submenu(
+                    BALANCE_MENU,
+                    text(&format!("Balance: {}", s.balance), true),
+                    BALANCE_STEPS
+                        .iter()
+                        .map(|(id, v)| node(*id, radio(&format!("{v}"), s.balance == *v)))
+                        .collect(),
+                ),
+                node(CROSSFEED, check("Crossfeed", s.crossfeed)),
+                node(MONO, check("Mono", s.mono)),
+                node(SURROUND, check("7.1 Virtual Surround", s.surround)),
             ]
         }),
         node(SEP_LINK, separator()),
