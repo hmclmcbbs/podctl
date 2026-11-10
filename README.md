@@ -416,5 +416,11 @@ no GPL code is included.
 - Full spatial audio with head tracking (needs the buds' gyro stream and a
   host renderer — a large protocol project).
 - Spatial audio mode, loud-sound reduction, press-and-hold action, tone on
-  press, hearing-aid mode: the AAP setting ids are not public/known; the
-  `PODCTL_DUMP_FRAMES` capture path exists to find them from a capture.
+  press, hearing-aid mode, ear-tip fit test, Find My: the AAP setting ids are
+  not public/known; the `PODCTL_DUMP_FRAMES` capture path exists to find them
+  from a capture.
+- Loudness normalisation and night-mode compression: they need a dynamics
+  processor. The chain has biquads, gain, mixers and clamp, but no compressor;
+  wiring LSP's LV2 limiter/compressor into it is possible but was not done.
+- Per-application EQ: the chain sits on the whole AirPods sink, so a single
+  curve applies to every stream.
