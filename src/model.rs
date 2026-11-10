@@ -376,6 +376,11 @@ pub struct DeviceState {
     /// Human-readable reason when `eq_status` is `error`/`unsupported`.
     #[serde(default)]
     pub eq_error: String,
+    /// off | idle | starting | streaming | error | unavailable
+    #[serde(default)]
+    pub mic_status: String,
+    #[serde(default)]
+    pub mic_error: String,
     pub updated_at: i64,
 }
 

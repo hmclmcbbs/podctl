@@ -51,6 +51,12 @@ pub struct Config {
     pub eq_preset: String,
     /// Which audio backend the EQ should use.
     pub eq_backend: EqBackendChoice,
+    /// Offer the "AirPods Microphone" source (AAC-ELD over AAP, A2DP keeps
+    /// playing in stereo).
+    pub mic_source: bool,
+    /// Connect automatically when the buds' case announces itself ("iCloud
+    /// auto-pair"): opening the case brings the link up without a keystroke.
+    pub autoconnect: bool,
 }
 
 impl Default for Config {
@@ -61,6 +67,8 @@ impl Default for Config {
             mic: MicSelection::Auto,
             eq_preset: String::new(),
             eq_backend: EqBackendChoice::Auto,
+            mic_source: true,
+            autoconnect: true,
         }
     }
 }
@@ -122,6 +130,16 @@ fn from_text(text: &str) -> Config {
                     cfg.eq_backend = b;
                 }
             }
+            "mic_source" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.mic_source = on;
+                }
+            }
+            "autoconnect" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.autoconnect = on;
+                }
+            }
             _ => {}
         }
     }
@@ -146,6 +164,10 @@ pub fn set_eq_preset(preset: &str) -> std::io::Result<()> {
 
 pub fn set_eq_backend(choice: EqBackendChoice) -> std::io::Result<()> {
     set("eq_backend", &format!("\"{}\"", choice.as_str()))
+}
+
+pub fn set_autoconnect(on: bool) -> std::io::Result<()> {
+    set("autoconnect", &on.to_string())
 }
 
 /// Write one key, keeping whatever else the file holds.

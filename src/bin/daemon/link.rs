@@ -131,6 +131,7 @@ pub async fn run(daemon: Arc<Daemon>) {
                                 address: addr.clone(),
                             });
                         } else if prev_addr_for_event.is_some() {
+                            daemon.suppress_autoconnect(Duration::from_secs(120));
                             let _ = daemon.events.send(Event::Disconnected);
                         }
                     }

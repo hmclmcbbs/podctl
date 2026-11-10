@@ -88,6 +88,25 @@ fn render_full(s: &DeviceState, bars: bool) -> String {
     for (i, line) in audio_lines(s).iter().enumerate() {
         b.row(if i == 0 { "audio" } else { "" }, line);
     }
+    if !s.eq_status.is_empty() && s.eq_status != "off" {
+        let preset = if s.eq_preset.is_empty() {
+            "(none)"
+        } else {
+            s.eq_preset.as_str()
+        };
+        b.row(
+            "eq",
+            &format!("{preset}  {} · {}", s.eq_status, s.eq_backend),
+        );
+    }
+    if !s.mic_status.is_empty() {
+        let mut v = s.mic_status.clone();
+        if !s.mic_error.is_empty() {
+            v.push_str("  ");
+            v.push_str(&s.mic_error);
+        }
+        b.row("mic src", &v);
+    }
     let bt = bluetooth_line(s, &address);
     b.row("bluetooth", &bt);
     b.row("model no.", &s.info.model_numbers.join(" · "));

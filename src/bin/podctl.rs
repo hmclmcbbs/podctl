@@ -192,6 +192,9 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         Some("ble") => {
             return ble_switch(args.get(1).map(String::as_str), out);
         }
+        Some("icloud") => {
+            return icloud_cmd(&args[1..], out);
+        }
         Some("install") => {
             return Ok(install::install(&args[1..]));
         }
@@ -963,6 +966,223 @@ const SIG_DFL: usize = 0;
 unsafe extern "C" {
     #[link_name = "signal"]
     fn libc_signal(sig: i32, handler: usize) -> usize;
+}
+
+/// `podctl icloud` — Apple pairing keys and auto-connect.
+///
+/// The magic IRK/enc from an iCloud pairing record are exactly the
+/// proximity keys the buds hand out over AAP, so importing them lets a
+/// fresh install resolve the buds' rotating BLE address and reconnect on
+/// a case-open advertisement.
+fn icloud_cmd(args: &[String], out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let pos: Vec<&str> = args
+        .iter()
+        .filter(|a| !a.starts_with('-'))
+        .map(String::as_str)
+        .collect();
+    match pos.first().copied().unwrap_or("status") {
+        "status" => {
+            let cfg = podctl::config::load();
+            let devices = podctl::bluez::paired_airpods().unwrap_or_default();
+            if out.json {
+                let rows: Vec<serde_json::Value> = devices
+                    .iter()
+                    .map(|d| {
+                        serde_json::json!({
+                            "address": d.address,
+                            "name": d.name,
+                            "keys": podctl::keys::load(&d.address).is_some(),
+                        })
+                    })
+                    .collect();
+                Envelope::ok(
+                    "icloud",
+                    serde_json::json!({ "devices": rows, "autoconnect": cfg.autoconnect }),
+                )
+                .print(out.pretty);
+                return Ok(exitcode::OK);
+            }
+            if devices.is_empty() {
+                println!("no paired AirPods");
+            }
+            for d in &devices {
+                match podctl::keys::load(&d.address) {
+                    Some(k) => println!(
+                        "{}  {}  keys stored (irk {}… / enc {}…)",
+                        d.address,
+                        d.name,
+                        hex4(&k.irk),
+                        hex4(&k.enc)
+                    ),
+                    None => println!(
+                        "{}  {}  no keys — run 'podctl icloud import'",
+                        d.address, d.name
+                    ),
+                }
+            }
+            println!(
+                "auto-connect on case open: {}",
+                if cfg.autoconnect { "on" } else { "off" }
+            );
+            Ok(exitcode::OK)
+        }
+        "on" | "off" => {
+            let on = pos.first() == Some(&"on");
+            podctl::config::set_autoconnect(on)
+                .map_err(|e| CliError::new(exitcode::OSERR, format!("icloud: {e}")))?;
+            if out.json {
+                Envelope::ok("icloud", serde_json::json!({ "autoconnect": on })).print(out.pretty);
+            } else {
+                println!("iCloud auto-connect: {}", if on { "on" } else { "off" });
+            }
+            Ok(exitcode::OK)
+        }
+        "import" => {
+            let path = pos
+                .get(1)
+                .map(|s| s.to_string())
+                .unwrap_or_else(default_trayapp_conf);
+            let bytes = std::fs::read(&path).map_err(|e| {
+                CliError::new(exitcode::OSERR, format!("icloud import: {path}: {e}"))
+            })?;
+            let (irk, enc) = parse_magic_keys(&bytes).map_err(|e| {
+                CliError::new(exitcode::USAGE, format!("icloud import: {path}: {e}"))
+            })?;
+            let devices = podctl::bluez::paired_airpods().unwrap_or_default();
+            let Some(d) = devices.first() else {
+                return Err(CliError::unavailable(
+                    "icloud import: no paired AirPods found",
+                ));
+            };
+            podctl::keys::save(&d.address, &podctl::keys::Keys { irk, enc })
+                .map_err(|e| CliError::new(exitcode::OSERR, format!("icloud import: {e}")))?;
+            if out.json {
+                Envelope::ok("icloud", serde_json::json!({ "imported": d.address }))
+                    .print(out.pretty);
+            } else {
+                println!("imported iCloud keys for {} ({})", d.address, d.name);
+            }
+            Ok(exitcode::OK)
+        }
+        other => Err(CliError::usage(format!("unknown icloud action '{other}'"))),
+    }
+}
+
+fn default_trayapp_conf() -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    format!("{home}/.config/AirPodsTrayApp/AirPodsTrayApp.conf")
+}
+
+fn hex4(bytes: &[u8; 16]) -> String {
+    bytes.iter().take(4).map(|b| format!("{b:02x}")).collect()
+}
+
+/// The magic IRK + enc key from an AirPodsTrayApp config (`@ByteArray(...)`).
+fn parse_magic_keys(data: &[u8]) -> Result<([u8; 16], [u8; 16]), String> {
+    let text = String::from_utf8_lossy(data);
+    let enc = find_bytearray(&text, "magicAccEncKey").ok_or("magicAccEncKey not found")?;
+    let irk = find_bytearray(&text, "magicAccIRK").ok_or("magicAccIRK not found")?;
+    Ok((to_key(&irk)?, to_key(&enc)?))
+}
+
+fn find_bytearray(text: &str, key: &str) -> Option<String> {
+    let prefix = format!("{key}=");
+    let line = text.lines().find(|l| l.trim_start().starts_with(&prefix))?;
+    let start = line.find("@ByteArray(")? + "@ByteArray(".len();
+    let end = line[start..].find(')')? + start;
+    Some(line[start..end].to_string())
+}
+
+/// Qt's byte-array escapes → little-endian key bytes, reversed to the
+/// canonical big-endian form podctl stores.
+fn to_key(escaped: &str) -> Result<[u8; 16], String> {
+    let raw = qt_unescape(escaped);
+    if raw.len() != 16 {
+        return Err(format!("expected 16 bytes, got {}", raw.len()));
+    }
+    let mut k = [0u8; 16];
+    for (i, b) in raw.iter().rev().enumerate() {
+        k[i] = *b;
+    }
+    Ok(k)
+}
+
+fn qt_unescape(s: &str) -> Vec<u8> {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'\\' || i + 1 >= b.len() {
+            out.push(b[i]);
+            i += 1;
+            continue;
+        }
+        match b[i + 1] {
+            b't' => {
+                out.push(0x09);
+                i += 2;
+            }
+            b'n' => {
+                out.push(0x0a);
+                i += 2;
+            }
+            b'r' => {
+                out.push(0x0d);
+                i += 2;
+            }
+            b'\\' => {
+                out.push(b'\\');
+                i += 2;
+            }
+            b'"' => {
+                out.push(b'"');
+                i += 2;
+            }
+            b'\'' => {
+                out.push(b'\'');
+                i += 2;
+            }
+            b'x' => {
+                let mut j = i + 2;
+                let mut v: u32 = 0;
+                let mut n = 0;
+                while j < b.len() && n < 2 {
+                    match (b[j] as char).to_digit(16) {
+                        Some(d) => {
+                            v = v * 16 + d;
+                            j += 1;
+                            n += 1;
+                        }
+                        None => break,
+                    }
+                }
+                if n == 0 {
+                    out.push(b'x');
+                } else {
+                    out.push(v as u8);
+                }
+                i = j;
+            }
+            b'0'..=b'7' => {
+                let mut j = i + 1;
+                let mut v: u32 = 0;
+                let mut n = 0;
+                while j < b.len() && n < 3 && (b'0'..=b'7').contains(&b[j]) {
+                    v = v * 8 + (b[j] - b'0') as u32;
+                    j += 1;
+                    n += 1;
+                }
+                out.push(v as u8);
+                i = j;
+            }
+            c => {
+                out.push(c);
+                i += 2;
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

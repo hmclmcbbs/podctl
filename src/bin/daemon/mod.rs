@@ -5,6 +5,7 @@
 pub mod aap;
 mod link;
 mod media;
+pub mod mic;
 mod scan;
 mod server;
 
@@ -66,6 +67,18 @@ pub struct Daemon {
     eq_status: std::sync::Arc<std::sync::RwLock<podctl::eq::EqStatus>>,
     /// The EQ manager, created lazily by `eq_init` (it runs async cleanup).
     eq: tokio::sync::Mutex<Option<podctl::eq::EqManager>>,
+    /// Channel into the microphone supervisor. Written from the sync AAP
+    /// reader thread, hence a std mutex rather than a tokio one.
+    mic_tx: std::sync::Mutex<Option<tokio::sync::mpsc::Sender<Vec<u8>>>>,
+    /// Auto-connect bookkeeping: last attempt, and a window after a manual
+    /// disconnect during which advertisements must not reconnect.
+    auto_connect: std::sync::Mutex<AutoConnectState>,
+}
+
+#[derive(Default)]
+struct AutoConnectState {
+    last: Option<Instant>,
+    suppress_until: Option<Instant>,
 }
 
 impl Daemon {
@@ -88,7 +101,73 @@ impl Daemon {
             resync: tokio::sync::watch::Sender::new(0),
             eq_status: std::sync::Arc::new(std::sync::RwLock::new(podctl::eq::EqStatus::default())),
             eq: tokio::sync::Mutex::new(None),
+            mic_tx: std::sync::Mutex::new(None),
+            auto_connect: std::sync::Mutex::new(AutoConnectState::default()),
         }
+    }
+
+    /// Connect on a case-open advertisement ("iCloud auto-pair"), at most one
+    /// attempt per 20 s and never within the post-disconnect quiet window.
+    pub fn request_autoconnect(self: &Arc<Self>) {
+        if !podctl::config::load().autoconnect {
+            return;
+        }
+        let now = Instant::now();
+        {
+            let mut st = match self.auto_connect.lock() {
+                Ok(g) => g,
+                Err(p) => p.into_inner(),
+            };
+            if st.suppress_until.is_some_and(|t| now < t) {
+                return;
+            }
+            if st
+                .last
+                .is_some_and(|t| now.duration_since(t) < Duration::from_secs(20))
+            {
+                return;
+            }
+            st.last = Some(now);
+        }
+        let d = Arc::clone(self);
+        tokio::spawn(async move {
+            let _ = link::bt_connect(&d).await;
+        });
+    }
+
+    /// A manual disconnect should stick: no auto-reconnect for a while.
+    pub fn suppress_autoconnect(&self, dur: Duration) {
+        if let Ok(mut st) = self.auto_connect.lock() {
+            st.suppress_until = Some(Instant::now() + dur);
+        }
+    }
+
+    /// Hand the microphone supervisor's channel to the daemon.
+    pub fn set_mic_tx(&self, tx: tokio::sync::mpsc::Sender<Vec<u8>>) {
+        if let Ok(mut g) = self.mic_tx.lock() {
+            *g = Some(tx);
+        }
+    }
+
+    /// Forward one incoming mic audio SDU to the supervisor (sync thread).
+    pub fn push_mic_audio(&self, sdu: Vec<u8>) {
+        if let Ok(g) = self.mic_tx.lock()
+            && let Some(tx) = g.as_ref()
+        {
+            let _ = tx.try_send(sdu);
+        }
+    }
+
+    /// Publish microphone status for `status` / the CLI.
+    pub async fn set_mic_status(&self, status: &str, error: impl Into<String>) {
+        let mut s = self.state.write().await;
+        let error = error.into();
+        if s.mic_status == status && s.mic_error == error {
+            return;
+        }
+        s.mic_status = status.to_string();
+        s.mic_error = error;
+        Self::touch(&mut s);
     }
 
     /// Register a popup watcher for as long as the returned guard lives.

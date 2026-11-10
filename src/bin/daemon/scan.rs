@@ -118,8 +118,11 @@ async fn scan_until_inactive(
                     let from = device_address(&msg).unwrap_or_default();
                     let mine = ble::parse_addr(&from).is_some_and(|a| ble::resolves(&k.irk, a));
                     debug!(%from, mine, bytes = data.len(), "apple advertisement");
-                    if mine && let Some(adv) = ble::parse_advert(&data) {
-                        state.apply(daemon, adv).await;
+                    if mine {
+                        if let Some(adv) = ble::parse_advert(&data) {
+                            state.apply(daemon, adv).await;
+                        }
+                        daemon.request_autoconnect();
                     }
                 }
             }

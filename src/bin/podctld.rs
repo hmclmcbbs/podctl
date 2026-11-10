@@ -20,6 +20,12 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(async move { d.eq_init().await });
     }
 
+    // Microphone: the AAP reader feeds SDUs into this channel, the
+    // supervisor decodes them into the "AirPods Microphone" source.
+    let (mic_tx, mic_rx) = tokio::sync::mpsc::channel(64);
+    daemon.set_mic_tx(mic_tx);
+    let mic = daemon::mic::spawn(Arc::clone(&daemon), mic_rx);
+
     {
         let d = Arc::clone(&daemon);
         tokio::spawn(async move {
@@ -49,6 +55,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Stop the EQ and undo its routing before we go.
     daemon.eq_shutdown().await;
+    mic.shutdown();
     // Asked for politely, so the duck does not outlive us.
     daemon.undo_duck().await;
     let _ = std::fs::remove_file(podctl::socket_path());

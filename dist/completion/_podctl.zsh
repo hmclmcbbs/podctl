@@ -24,6 +24,7 @@ _podctl() {
         'unpair:remove the pairing'
         'list:every paired AirPods'
         'auto-connect:BlueZ trusted flag'
+        'icloud:iCloud pairing keys / auto-connect'
         'volume:sink volume'
         'mute:mute the AirPods sink'
         'profile:bluetooth audio profile'
@@ -145,6 +146,11 @@ _podctl() {
                 1) compadd on off ;;
             esac
             ;;
+        icloud)
+            case $argpos in
+                1) compadd status import on off ;;
+            esac
+            ;;
         mute)
             case $argpos in
                 1) compadd on off ;;
@@ -208,7 +214,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping mode conv spatial ear mic loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
+                1) compadd status battery ping mode conv spatial ear mic loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
             esac
             ;;
     esac

@@ -148,7 +148,7 @@ fn run(
     // Hand the stream to the daemon so CLI-driven setters can write to it.
     rt.block_on(daemon.set_aap_stream(Some(stream.clone())));
 
-    let mut buf = [0u8; 2048];
+    let mut buf = [0u8; podctl::mic::MAX_SDU_LEN];
     let mut frame_count: u64 = 0;
     loop {
         let n_res = unsafe {
@@ -186,6 +186,10 @@ fn run(
                 let opcode = if n >= 5 { buf[4] } else { 0xFF };
                 let preview = rx_preview(&buf[..n], opcode);
                 debug!(frame_count, n, opcode = format!("{opcode:02x}"), %preview, "AAP rx");
+                if podctl::mic::is_audio(&buf[..n]) {
+                    daemon.push_mic_audio(buf[..n].to_vec());
+                    continue;
+                }
                 if ends_session(&buf[..n]) {
                     warn!(frame_count, "AirPods ended the AAP session — reopening");
                     break;

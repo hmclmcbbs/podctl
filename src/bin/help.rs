@@ -84,6 +84,7 @@ pub fn print_verb(verb: &str) -> i32 {
         "unpair" => UNPAIR,
         "list" => LIST,
         "auto-connect" => AUTO,
+        "icloud" => ICLOUD,
         "volume" => VOLUME,
         "mute" => MUTE,
         "profile" => PROFILE,
@@ -747,4 +748,21 @@ output does not change and it survives calls.
 
 User presets live in ~/.config/podctl/eq/<id>.toml. Backend is picked in
 ~/.config/podctl/daemon.toml: eq_backend = \"auto\" | \"pipewire\" | \"pulseaudio\".
+";
+
+const ICLOUD: &str = "\
+podctl icloud — Apple pairing keys and auto-connect
+
+The magic IRK/enc key from an iCloud pairing record are the same
+proximity keys the buds hand out over AAP. With them podctl resolves the
+buds' rotating BLE address and can reconnect the moment the case opens,
+without a keystroke.
+
+    podctl icloud                 status: keys per device, auto-connect
+    podctl icloud import [file]   import from an AirPodsTrayApp config
+    podctl icloud on              connect on a case-open advertisement
+    podctl icloud off             do not
+
+Default import path: ~/.config/AirPodsTrayApp/AirPodsTrayApp.conf
+(keys land in ~/.local/state/podctl/keys-<MAC>).
 ";

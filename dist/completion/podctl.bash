@@ -9,7 +9,7 @@ _podctl() {
         cword=$COMP_CWORD
     fi
 
-    local cmds="status s battery b bat ping mode m conv c spatial ear ear-detection mic loud-reduction loud press tone-on-press tone rename one-bud-anc obanc auto-anc anc-strength chime chime-volume connect disconnect dc pair unpair forget list ls auto-connect auto volume v vol mute profile p codec default default-sink latency eq watch w meter ble tray popup reboot completion debug install uninstall help version"
+    local cmds="status s battery b bat ping mode m conv c spatial ear ear-detection mic loud-reduction loud press tone-on-press tone rename one-bud-anc obanc auto-anc anc-strength chime chime-volume connect disconnect dc pair unpair forget list ls auto-connect auto icloud volume v vol mute profile p codec default default-sink latency eq watch w meter ble tray popup reboot completion debug install uninstall help version"
     local globals="--json --pretty --verbose -v --help -h --version"
 
     local i vi=0 verb=""
@@ -86,6 +86,11 @@ _podctl() {
             1) COMPREPLY=( $(compgen -W "on off" -- "$cur") );;
             esac
             ;;
+        icloud)
+            case $argpos in
+            1) COMPREPLY=( $(compgen -W "status import on off" -- "$cur") );;
+            esac
+            ;;
         mute)
             case $argpos in
             1) COMPREPLY=( $(compgen -W "on off" -- "$cur") );;
@@ -149,7 +154,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-            1) COMPREPLY=( $(compgen -W "status battery ping mode conv spatial ear mic loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version" -- "$cur") );;
+            1) COMPREPLY=( $(compgen -W "status battery ping mode conv spatial ear mic loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version" -- "$cur") );;
             esac
             ;;
     esac

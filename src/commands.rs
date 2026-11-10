@@ -177,6 +177,9 @@ pub const COMMANDS: &[Cmd] = &[
     cmd!("list", &["ls"], BLUETOOTH, &[], &[], "every paired AirPods", Ready),
     cmd!("auto-connect", &["auto"], BLUETOOTH, &[req("on|off", ON_OFF)], &[],
         "BlueZ trusted flag", Ready),
+    cmd!("icloud", &[], BLUETOOTH,
+        &[opt("status|import|on|off", &["status", "import", "on", "off"]), opt("file", &[])],
+        &[], "iCloud pairing keys / auto-connect", Ready),
 
     cmd!("volume", &["v", "vol"], AUDIO, &[req("0..100|+N|-N", &[])], &[], "sink volume", Ready),
     cmd!("mute", &[], AUDIO, &[req("on|off", ON_OFF)], &[], "mute the AirPods sink", Ready),

@@ -118,6 +118,15 @@ List paired AirPods on this adapter.
 .TP
 .BI "auto-connect, auto " "on|off"
 BlueZ trusted/auto-connect flag.
+.TP
+.BR icloud " [" status "|" import " " file "|" on "|" off "]"
+Apple pairing keys and auto-connect. The magic IRK/enc key from an iCloud
+pairing record are the proximity keys the buds hand out over AAP; importing
+them lets podctl resolve the buds' rotating BLE address and reconnect as
+soon as the case announces itself. With \
+.B import
+the file defaults to
+.IR ~/.config/AirPodsTrayApp/AirPodsTrayApp.conf .
 .SS Audio
 .TP
 .BI "volume, v, vol " "0..100|+N|-N"
