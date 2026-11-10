@@ -393,6 +393,7 @@ impl Daemon {
         s.crossfeed_strength = cfg.crossfeed_strength;
         s.balance = cfg.balance;
         s.mono = cfg.mono;
+        s.volume_limit = cfg.volume_limit;
         s
     }
 
@@ -929,6 +930,13 @@ async fn audio_address(d: &Daemon) -> Option<String> {
 async fn audio_set_volume(d: &Daemon, percent: u8) -> Response {
     let Some(addr) = audio_address(d).await else {
         return Response::err(NO_ADDRESS);
+    };
+    // Hearing protection: never go above the configured cap.
+    let limit = podctl::config::load().volume_limit;
+    let percent = if limit > 0 {
+        percent.min(limit)
+    } else {
+        percent
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
         let sink = podctl::audio::sink_for(&addr)

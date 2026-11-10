@@ -97,6 +97,7 @@ pub fn print_verb(verb: &str) -> i32 {
         "eq" => EQ,
         "surround" => SURROUND,
         "crossfeed" => CROSSFEED,
+        "limit" => LIMIT_HELP,
         "balance" => BALANCE,
         "mono" => MONO,
         "watch" => WATCH,
@@ -906,4 +907,15 @@ keeps working and the daemon logs that denoising is unavailable.
 
     podctl mic-noise on
     podctl mic-noise off
+";
+
+const LIMIT_HELP: &str = "\
+podctl limit — hearing-protection volume cap
+
+Caps the AirPods sink volume. podctl never sets it above the cap, and the
+daemon pushes it back down if something else raises it.
+
+    podctl limit          show the cap
+    podctl limit 70       cap at 70%
+    podctl limit off      remove the cap
 ";

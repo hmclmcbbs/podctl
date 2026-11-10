@@ -58,6 +58,8 @@ pub struct Config {
     pub mic_gain: u8,
     /// Denoise the microphone with RNNoise.
     pub mic_denoise: bool,
+    /// Hearing-protection cap on the sink volume (0 = off, 1..100 = max %).
+    pub volume_limit: u8,
     /// Crossfeed (speaker-like stereo) for the output effects.
     pub crossfeed: bool,
     pub crossfeed_strength: u8,
@@ -80,6 +82,7 @@ impl Default for Config {
             mic_source: true,
             mic_gain: 100,
             mic_denoise: false,
+            volume_limit: 0,
             crossfeed: false,
             crossfeed_strength: 30,
             balance: 0,
@@ -214,6 +217,11 @@ fn apply_text(cfg: &mut Config, text: &str) {
                     cfg.mic_source = on;
                 }
             }
+            "volume_limit" => {
+                if let Ok(n) = v.parse::<u8>() {
+                    cfg.volume_limit = n.min(100);
+                }
+            }
             "mic_denoise" => {
                 if let Some(on) = parse_bool(v) {
                     cfg.mic_denoise = on;
@@ -271,6 +279,10 @@ pub fn set_eq_backend(choice: EqBackendChoice) -> std::io::Result<()> {
 
 pub fn set_mic_gain(gain: u8) -> std::io::Result<()> {
     set("mic_gain", &gain.min(200).to_string())
+}
+
+pub fn set_volume_limit(percent: u8) -> std::io::Result<()> {
+    set("volume_limit", &percent.min(100).to_string())
 }
 
 pub fn set_mic_denoise(on: bool) -> std::io::Result<()> {
@@ -375,7 +387,7 @@ pub fn check() -> Vec<String> {
                     issues.push(format!("line {}: mic expects auto|left|right", n + 1));
                 }
             }
-            "mic_gain" | "crossfeed_strength" => {
+            "volume_limit" | "mic_gain" | "crossfeed_strength" => {
                 if v.parse::<u8>().is_err() {
                     issues.push(format!("line {}: {k} expects 0..255", n + 1));
                 }

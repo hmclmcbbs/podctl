@@ -205,6 +205,9 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         Some("mic-noise") => {
             return mic_noise_cmd(args.get(1).map(String::as_str), out);
         }
+        Some("limit") => {
+            return limit_cmd(args.get(1).map(String::as_str), out);
+        }
         Some("eq") if args.get(1).map(String::as_str) == Some("curve") => {
             return eq_curve_cmd(&args[2..], out);
         }
@@ -1057,6 +1060,42 @@ const SIG_DFL: usize = 0;
 unsafe extern "C" {
     #[link_name = "signal"]
     fn libc_signal(sig: i32, handler: usize) -> usize;
+}
+
+/// `podctl limit [0..100|off]` — hearing-protection volume cap.
+fn limit_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let percent = match arg {
+        None => {
+            let v = podctl::config::load().volume_limit;
+            if out.json {
+                Envelope::ok("limit", serde_json::json!({ "limit": v })).print(out.pretty);
+            } else if v == 0 {
+                println!("volume limit: off");
+            } else {
+                println!("volume limit: {v}%");
+            }
+            return Ok(exitcode::OK);
+        }
+        Some("off") | Some("0") => 0,
+        Some(raw) => raw
+            .parse::<u8>()
+            .ok()
+            .filter(|n| *n <= 100)
+            .ok_or_else(|| {
+                CliError::usage(format!("limit: expected 0..100 or off, got '{raw}'"))
+            })?,
+    };
+    podctl::config::set_volume_limit(percent)
+        .map_err(|e| CliError::new(exitcode::OSERR, format!("limit: {e}")))?;
+    if out.json {
+        Envelope::ok("limit", serde_json::json!({ "limit": percent })).print(out.pretty);
+    } else if percent == 0 {
+        println!("volume limit: off");
+    } else {
+        println!("volume limit: {percent}%");
+    }
+    Ok(exitcode::OK)
 }
 
 /// `podctl mic-gain [0..200]` — software gain on the decoded mic audio.

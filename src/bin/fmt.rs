@@ -192,6 +192,9 @@ fn settings_line(s: &DeviceState) -> String {
     if let Some(v) = set.chime_volume {
         parts.push(format!("chime {v}"));
     }
+    if s.volume_limit > 0 {
+        parts.push(format!("limit {}%", s.volume_limit));
+    }
     if let Some(v) = set.volume_swipe {
         parts.push(format!("swipe {}", on_off(v)));
     }

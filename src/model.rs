@@ -395,6 +395,8 @@ pub struct DeviceState {
     #[serde(default)]
     pub mono: bool,
     #[serde(default)]
+    pub volume_limit: u8,
+    #[serde(default)]
     pub mic_error: String,
     pub updated_at: i64,
 }

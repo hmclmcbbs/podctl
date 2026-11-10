@@ -203,6 +203,8 @@ pub const COMMANDS: &[Cmd] = &[
         "make them the default sink", Ready),
     cmd!("latency", &[], AUDIO, &[req("ms", &[])], &[],
         "output latency offset", Ready),
+    cmd!("limit", &["volume-limit"], AUDIO, &[opt("0..100|off", &[])], &[],
+        "hearing-protection volume cap", Ready),
     cmd!("crossfeed", &["xf"], AUDIO, &[opt("on|off|0..80", &[])], &[],
         "speaker-like stereo crossfeed", Ready),
     cmd!("balance", &["bal"], AUDIO, &[req("-100..100", &[])], &[],

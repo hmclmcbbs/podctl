@@ -387,6 +387,16 @@ fn snapshot_now() -> podctl::DeviceState {
         Some(addr) => audio::snapshot(&addr),
         None => Default::default(),
     };
+    // Enforce the hearing-protection volume cap against outside changes.
+    let limit = podctl::config::load().volume_limit;
+    if limit > 0
+        && s.audio.volume_percent.is_some_and(|v| v > limit)
+        && let Some(addr) = s.address.clone()
+        && let Some(sink) = audio::sink_for(&addr)
+    {
+        let _ = audio::set_volume(&sink, limit);
+        s.audio.volume_percent = Some(limit);
+    }
     s.updated_at = now_secs();
     debug!(
         connected = s.connected,
