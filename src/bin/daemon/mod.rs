@@ -3,6 +3,7 @@
 //! actual BlueZ + L2CAP + PipeWire calls live in the sibling modules.
 
 pub mod aap;
+pub mod dbus;
 mod link;
 mod media;
 pub mod mic;

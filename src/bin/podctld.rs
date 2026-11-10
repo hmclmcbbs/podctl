@@ -26,6 +26,12 @@ async fn main() -> anyhow::Result<()> {
     daemon.set_mic_tx(mic_tx);
     let mic = daemon::mic::spawn(Arc::clone(&daemon), mic_rx);
 
+    // D-Bus control interface (org.podctl).
+    {
+        let d = Arc::clone(&daemon);
+        tokio::spawn(async move { daemon::dbus::serve(d).await });
+    }
+
     {
         let d = Arc::clone(&daemon);
         tokio::spawn(async move {
