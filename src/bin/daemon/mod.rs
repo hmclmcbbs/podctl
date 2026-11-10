@@ -361,6 +361,7 @@ impl Daemon {
             .clone();
         s.mic_status = mic.status;
         s.mic_error = mic.error;
+        s.mic_source_enabled = podctl::config::load().mic_source;
         s
     }
 

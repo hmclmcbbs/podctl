@@ -379,6 +379,9 @@ pub struct DeviceState {
     /// off | idle | starting | streaming | error | unavailable
     #[serde(default)]
     pub mic_status: String,
+    /// Whether the "AirPods Microphone" source is enabled in the config.
+    #[serde(default)]
+    pub mic_source_enabled: bool,
     #[serde(default)]
     pub mic_error: String,
     pub updated_at: i64,

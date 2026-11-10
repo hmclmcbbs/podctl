@@ -195,6 +195,9 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         Some("icloud") => {
             return icloud_cmd(&args[1..], out);
         }
+        Some("mic-source") => {
+            return mic_source_cmd(args.get(1).map(String::as_str), out);
+        }
         Some("install") => {
             return Ok(install::install(&args[1..]));
         }
@@ -966,6 +969,37 @@ const SIG_DFL: usize = 0;
 unsafe extern "C" {
     #[link_name = "signal"]
     fn libc_signal(sig: i32, handler: usize) -> usize;
+}
+
+/// `podctl mic-source on|off` — the AAC-ELD "AirPods Microphone" source.
+fn mic_source_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
+    use podctl::json::Envelope;
+    let on = match arg {
+        Some("on") | Some("true") | Some("1") => true,
+        Some("off") | Some("false") | Some("0") => false,
+        None => {
+            let on = podctl::config::load().mic_source;
+            if out.json {
+                Envelope::ok("mic_source", serde_json::json!({ "on": on })).print(out.pretty);
+            } else {
+                println!("microphone source: {}", if on { "on" } else { "off" });
+            }
+            return Ok(exitcode::OK);
+        }
+        Some(other) => {
+            return Err(CliError::usage(format!(
+                "mic-source: expected on or off, got '{other}'"
+            )));
+        }
+    };
+    podctl::config::set_mic_source(on)
+        .map_err(|e| CliError::new(exitcode::OSERR, format!("mic-source: {e}")))?;
+    if out.json {
+        Envelope::ok("mic_source", serde_json::json!({ "on": on })).print(out.pretty);
+    } else {
+        println!("microphone source: {}", if on { "on" } else { "off" });
+    }
+    Ok(exitcode::OK)
 }
 
 /// `podctl icloud` — Apple pairing keys and auto-connect.

@@ -149,6 +149,8 @@ pub const COMMANDS: &[Cmd] = &[
         "pause when a bud comes out", Ready),
     cmd!("mic", &[], BUDS, &[req("auto|left|right", &["auto", "left", "right"])], &[],
         "which bud's microphone", Ready),
+    cmd!("mic-source", &[], BUDS, &[req("on|off", ON_OFF)], &[],
+        "AirPods Microphone source", Ready),
     cmd!("loud-reduction", &["loud"], BUDS, &[req("on|off", ON_OFF)], &[],
         "cap loud spikes", NotImplemented),
     // Values in `podctl help press`: spelling them out here is the one

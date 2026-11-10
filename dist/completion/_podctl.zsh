@@ -11,6 +11,7 @@ _podctl() {
         'spatial:spatial audio'
         'ear:pause when a bud comes out'
         'mic:which buds microphone'
+        'mic-source:AirPods Microphone source'
         'loud-reduction:cap loud spikes'
         'press:press-and-hold action'
         'tone-on-press:sound on press'
@@ -107,6 +108,11 @@ _podctl() {
         mic)
             case $argpos in
                 1) compadd auto left right ;;
+            esac
+            ;;
+        mic-source)
+            case $argpos in
+                1) compadd on off ;;
             esac
             ;;
         loud-reduction|loud)
@@ -214,7 +220,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping mode conv spatial ear mic loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
+                1) compadd status battery ping mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency eq watch meter ble tray popup reboot completion debug install uninstall help version ;;
             esac
             ;;
     esac

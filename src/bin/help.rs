@@ -74,6 +74,7 @@ pub fn print_verb(verb: &str) -> i32 {
         "spatial" => SPATIAL,
         "ear" => EAR,
         "mic" => MIC,
+        "mic-source" => MIC_SOURCE,
         "loud-reduction" => LOUD,
         "press" => PRESS,
         "tone-on-press" => TONE,
@@ -765,4 +766,16 @@ without a keystroke.
 
 Default import path: ~/.config/AirPodsTrayApp/AirPodsTrayApp.conf
 (keys land in ~/.local/state/podctl/keys-<MAC>).
+";
+
+const MIC_SOURCE: &str = "\
+podctl mic-source — the AAC-ELD \"AirPods Microphone\" source
+
+When on, podctl offers an \"AirPods Microphone\" source. While a recorder
+uses it, the buds stream the mic over Apple's channel and A2DP keeps
+playing in stereo. Needs libfdk-aac and a PipeWire/PulseAudio server.
+
+    podctl mic-source          show the current setting
+    podctl mic-source on
+    podctl mic-source off
 ";

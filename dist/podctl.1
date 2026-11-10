@@ -66,6 +66,11 @@ and defaults to on.
 Microphone selection. Also kept in
 .IR daemon.toml " (" mic ")."
 .TP
+.BI "mic-source " "on|off"
+Offer the "AirPods Microphone" source (AAC-ELD over AAP, A2DP keeps playing
+in stereo). Needs libfdk-aac and a PipeWire/PulseAudio server. With no
+argument it shows the current setting.
+.TP
 .BI "loud-reduction, loud " "on|off"
 Cap loud sound spikes (Apple's hearing-safety feature). The AAP setting
 ID for this is not yet pinned down; the verb currently returns
