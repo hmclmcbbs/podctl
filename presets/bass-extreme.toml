@@ -1,21 +1,21 @@
 name = "Extreme Bass"
 description = "Deep, heavy low end for bass-forward tracks"
-preamp = -6.0
+preamp = -3.0
 
 [[bands]]
 type = "lowshelf"
-freq = 60.0
+freq = 90.0
 q = 0.7
-gain = 7.0
+gain = 9.0
 
 [[bands]]
 type = "peaking"
-freq = 25.0
-q = 0.7
-gain = 2.0
-
-[[bands]]
-type = "peaking"
-freq = 200.0
+freq = 220.0
 q = 1.0
-gain = 1.0
+gain = 3.0
+
+[[bands]]
+type = "peaking"
+freq = 1200.0
+q = 1.2
+gain = -1.0

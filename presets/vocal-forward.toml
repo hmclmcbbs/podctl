@@ -1,27 +1,27 @@
 name = "Vocal Forward"
 description = "Pushes voices and dialogue to the front"
-preamp = -3.0
+preamp = -2.0
 
 [[bands]]
 type = "lowshelf"
-freq = 120.0
+freq = 140.0
 q = 0.7
-gain = 1.0
+gain = -2.0
 
 [[bands]]
 type = "peaking"
-freq = 1000.0
+freq = 900.0
 q = 1.0
-gain = 2.0
-
-[[bands]]
-type = "peaking"
-freq = 2500.0
-q = 1.2
 gain = 3.0
 
 [[bands]]
 type = "peaking"
-freq = 4000.0
-q = 1.5
-gain = -1.0
+freq = 2600.0
+q = 1.2
+gain = 5.0
+
+[[bands]]
+type = "highshelf"
+freq = 6500.0
+q = 0.7
+gain = 2.0

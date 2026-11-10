@@ -1,27 +1,27 @@
 name = "Hip-Hop"
 description = "Big low end, pulled-back mids, clean highs"
-preamp = -6.0
+preamp = -3.0
 
 [[bands]]
 type = "lowshelf"
-freq = 70.0
+freq = 85.0
 q = 0.7
-gain = 5.0
+gain = 7.0
 
 [[bands]]
 type = "peaking"
-freq = 150.0
-q = 1.2
-gain = 2.0
+freq = 190.0
+q = 1.0
+gain = 3.0
 
 [[bands]]
 type = "peaking"
-freq = 1200.0
+freq = 1400.0
 q = 1.2
-gain = -2.0
+gain = -3.0
 
 [[bands]]
 type = "highshelf"
-freq = 7000.0
+freq = 6500.0
 q = 0.7
-gain = 2.0
+gain = 3.0
