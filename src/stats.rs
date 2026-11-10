@@ -11,7 +11,7 @@ pub struct Stats {
 }
 
 fn path() -> PathBuf {
-    crate::xdg::state_home().join("stats.json")
+    crate::xdg::state_dir().join("stats.json")
 }
 
 fn now() -> i64 {

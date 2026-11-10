@@ -132,7 +132,7 @@ pub fn load() -> Config {
 }
 
 fn active_path() -> PathBuf {
-    crate::xdg::state_home().join("active")
+    crate::xdg::state_dir().join("active")
 }
 
 /// The last AirPods MAC the daemon saw, if any.

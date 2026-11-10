@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 pub fn path() -> PathBuf {
-    crate::xdg::state_home().join("battery.log")
+    crate::xdg::state_dir().join("battery.log")
 }
 
 /// Append a sample. `levels` is (left, right, case), `None` when unknown.
