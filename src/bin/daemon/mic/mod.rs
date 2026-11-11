@@ -157,7 +157,10 @@ async fn serve(
     let mut gain = podctl::config::load().mic_gain;
     let mut denoise: Option<rnnoise::Denoiser> = if podctl::config::load().mic_denoise {
         match rnnoise::Denoiser::load() {
-            Ok(d) => Some(d),
+            Ok(d) => {
+                info!("microphone denoise: RNNoise active");
+                Some(d)
+            }
             Err(e) => {
                 warn!("microphone denoise unavailable: {e}");
                 None

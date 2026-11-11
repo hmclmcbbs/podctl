@@ -208,6 +208,9 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
         Some("limit") => {
             return limit_cmd(args.get(1).map(String::as_str), out);
         }
+        Some("auto-volume") | Some("autovol") => {
+            return auto_volume_cmd(&args[1..], out);
+        }
         Some("eq") if args.get(1).map(String::as_str) == Some("curve") => {
             return eq_curve_cmd(&args[2..], out);
         }
@@ -1060,6 +1063,119 @@ const SIG_DFL: usize = 0;
 unsafe extern "C" {
     #[link_name = "signal"]
     fn libc_signal(sig: i32, handler: usize) -> usize;
+}
+
+/// `podctl auto-volume [off|adaptive|personalized|reset|range min max]`.
+fn auto_volume_cmd(args: &[String], out: Output) -> Result<i32, CliError> {
+    use podctl::auto_volume::{self, Mode};
+    use podctl::json::Envelope;
+
+    let pos: Vec<&str> = args
+        .iter()
+        .filter(|a| !a.starts_with('-'))
+        .map(String::as_str)
+        .collect();
+    let cfg = podctl::config::load();
+    match pos.first().copied() {
+        None | Some("status") => {
+            let model = auto_volume::load();
+            let (ambient, delta) = match try_daemon("auto-volume", &Request::Status)? {
+                Some(Response::State(s)) => (s.auto_volume_ambient, s.auto_volume_delta),
+                _ => (None, None),
+            };
+            let fit = model.fit();
+            if out.json {
+                Envelope::ok(
+                    "auto_volume",
+                    serde_json::json!({
+                        "mode": cfg.auto_volume.as_str(),
+                        "min": cfg.auto_volume_min,
+                        "max": cfg.auto_volume_max,
+                        "samples": model.samples.len(),
+                        "slope": fit.map(|f| f.0),
+                        "intercept": fit.map(|f| f.1),
+                        "ambient_db": ambient,
+                        "delta_db": delta,
+                    }),
+                )
+                .print(out.pretty);
+                return Ok(exitcode::OK);
+            }
+            println!("auto volume: {}", cfg.auto_volume.as_str());
+            println!(
+                "  range:     {}% .. {}%",
+                cfg.auto_volume_min, cfg.auto_volume_max
+            );
+            match fit {
+                Some((slope, intercept)) => println!(
+                    "  model:     {slope:.2} %/dB, {intercept:+.1} ({} samples)",
+                    model.samples.len()
+                ),
+                None => println!(
+                    "  model:     adaptive curve ({} samples, {} needed to learn)",
+                    model.samples.len(),
+                    auto_volume::Model::MIN_FIT
+                ),
+            }
+            if let Some(a) = ambient {
+                match delta {
+                    Some(d) => println!("  room:      {a} dBFS ({d:+} above its quiet floor)"),
+                    None => println!("  room:      {a} dBFS (learning the floor)"),
+                }
+            }
+            Ok(exitcode::OK)
+        }
+        Some(word @ ("off" | "adaptive" | "personalized")) => {
+            let mode: Mode = word
+                .parse()
+                .map_err(|()| CliError::usage(format!("auto-volume: unknown mode '{word}'")))?;
+            podctl::config::set_auto_volume(mode)
+                .map_err(|e| CliError::new(exitcode::OSERR, format!("auto-volume: {e}")))?;
+            if out.json {
+                Envelope::ok("auto_volume", serde_json::json!({ "mode": mode.as_str() }))
+                    .print(out.pretty);
+            } else {
+                println!("auto volume: {}", mode.as_str());
+            }
+            Ok(exitcode::OK)
+        }
+        Some("reset") => {
+            auto_volume::save(&auto_volume::Model::default())
+                .map_err(|e| CliError::new(exitcode::OSERR, format!("auto-volume: {e}")))?;
+            if out.json {
+                Envelope::ok("auto_volume", serde_json::json!({ "reset": true })).print(out.pretty);
+            } else {
+                println!("auto volume: learned model cleared");
+            }
+            Ok(exitcode::OK)
+        }
+        Some("range") => {
+            let parse = |i: usize| -> Result<u8, CliError> {
+                pos.get(i)
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .filter(|v| *v <= 100)
+                    .ok_or_else(|| CliError::usage("auto-volume: range needs two numbers, 0..100"))
+            };
+            let (min, max) = (parse(1)?, parse(2)?);
+            if min > max {
+                return Err(CliError::usage(
+                    "auto-volume: the minimum must be below the maximum",
+                ));
+            }
+            podctl::config::set_auto_volume_bounds(min, max)
+                .map_err(|e| CliError::new(exitcode::OSERR, format!("auto-volume: {e}")))?;
+            if out.json {
+                Envelope::ok("auto_volume", serde_json::json!({ "min": min, "max": max }))
+                    .print(out.pretty);
+            } else {
+                println!("auto volume range: {min}% .. {max}%");
+            }
+            Ok(exitcode::OK)
+        }
+        Some(other) => Err(CliError::usage(format!(
+            "auto-volume: expected off, adaptive, personalized, status, reset or range, got '{other}'"
+        ))),
+    }
 }
 
 /// `podctl limit [0..100|off]` — hearing-protection volume cap.

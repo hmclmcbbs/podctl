@@ -236,6 +236,11 @@ Left/right balance; positive toward the left ear.
 .BR mono " [" on|off "]"
 Downmix to mono.
 .TP
+.BR "auto-volume, autovol " "[" "off|adaptive|personalized|status|reset|range min max" "]"
+Host-side adaptive / personalized volume: measures the room with the built-in
+microphone and moves the AirPods volume inside a range. \fBpersonalized\fR
+learns from manual volume changes.
+.TP
 .BI "limit, volume-limit " "0..100|off"
 Hearing-protection volume cap; the daemon keeps the AirPods sink at or
 below it.

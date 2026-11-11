@@ -3,6 +3,7 @@
 //! actual BlueZ + L2CAP + PipeWire calls live in the sibling modules.
 
 pub mod aap;
+pub mod autovol;
 pub mod dbus;
 mod link;
 mod media;
@@ -49,6 +50,9 @@ impl Drop for PopupGuard {
     }
 }
 
+/// `(mode, room dBFS, dB above the quiet floor)` for the auto-volume row.
+type AutoVolState = (String, Option<i16>, Option<i16>);
+
 pub struct Daemon {
     state: RwLock<DeviceState>,
     events: broadcast::Sender<Event>,
@@ -79,6 +83,8 @@ pub struct Daemon {
     mic_state: std::sync::Arc<std::sync::RwLock<MicStatus>>,
     /// Last battery sample written to the history log.
     battery_log: std::sync::Mutex<Option<Instant>>,
+    /// Host-side auto-volume state, merged into every snapshot.
+    auto_vol_state: std::sync::Arc<std::sync::RwLock<AutoVolState>>,
 }
 
 #[derive(Clone, Default)]
@@ -117,6 +123,11 @@ impl Daemon {
             auto_connect: std::sync::Mutex::new(AutoConnectState::default()),
             mic_state: std::sync::Arc::new(std::sync::RwLock::new(MicStatus::default())),
             battery_log: std::sync::Mutex::new(None),
+            auto_vol_state: std::sync::Arc::new(std::sync::RwLock::new((
+                String::new(),
+                None,
+                None,
+            ))),
         }
     }
 
@@ -394,6 +405,11 @@ impl Daemon {
         s.balance = cfg.balance;
         s.mono = cfg.mono;
         s.volume_limit = cfg.volume_limit;
+        if let Ok(g) = self.auto_vol_state.read() {
+            s.auto_volume = g.0.clone();
+            s.auto_volume_ambient = g.1;
+            s.auto_volume_delta = g.2;
+        }
         s
     }
 
@@ -577,6 +593,18 @@ impl Daemon {
             Self::touch(&mut s);
         }
         changed
+    }
+
+    /// Publish the auto-volume mode and the last room reading.
+    pub async fn set_auto_volume_status(
+        &self,
+        mode: &str,
+        ambient_db: Option<i16>,
+        delta_db: Option<i16>,
+    ) {
+        if let Ok(mut g) = self.auto_vol_state.write() {
+            *g = (mode.to_string(), ambient_db, delta_db);
+        }
     }
 
     pub fn broadcast_event(&self, ev: Event) {

@@ -397,6 +397,12 @@ pub struct DeviceState {
     #[serde(default)]
     pub volume_limit: u8,
     #[serde(default)]
+    pub auto_volume: String,
+    #[serde(default)]
+    pub auto_volume_ambient: Option<i16>,
+    #[serde(default)]
+    pub auto_volume_delta: Option<i16>,
+    #[serde(default)]
     pub mic_error: String,
     pub updated_at: i64,
 }

@@ -60,6 +60,10 @@ pub struct Config {
     pub mic_denoise: bool,
     /// Hearing-protection cap on the sink volume (0 = off, 1..100 = max %).
     pub volume_limit: u8,
+    /// Host-side adaptive / personalized volume.
+    pub auto_volume: crate::auto_volume::Mode,
+    pub auto_volume_min: u8,
+    pub auto_volume_max: u8,
     /// Crossfeed (speaker-like stereo) for the output effects.
     pub crossfeed: bool,
     pub crossfeed_strength: u8,
@@ -83,6 +87,9 @@ impl Default for Config {
             mic_gain: 100,
             mic_denoise: false,
             volume_limit: 0,
+            auto_volume: crate::auto_volume::Mode::Off,
+            auto_volume_min: 20,
+            auto_volume_max: 80,
             crossfeed: false,
             crossfeed_strength: 30,
             balance: 0,
@@ -217,6 +224,21 @@ fn apply_text(cfg: &mut Config, text: &str) {
                     cfg.mic_source = on;
                 }
             }
+            "auto_volume" => {
+                if let Ok(m) = v.parse() {
+                    cfg.auto_volume = m;
+                }
+            }
+            "auto_volume_min" => {
+                if let Ok(n) = v.parse::<u8>() {
+                    cfg.auto_volume_min = n.min(100);
+                }
+            }
+            "auto_volume_max" => {
+                if let Ok(n) = v.parse::<u8>() {
+                    cfg.auto_volume_max = n.min(100);
+                }
+            }
             "volume_limit" => {
                 if let Ok(n) = v.parse::<u8>() {
                     cfg.volume_limit = n.min(100);
@@ -279,6 +301,15 @@ pub fn set_eq_backend(choice: EqBackendChoice) -> std::io::Result<()> {
 
 pub fn set_mic_gain(gain: u8) -> std::io::Result<()> {
     set("mic_gain", &gain.min(200).to_string())
+}
+
+pub fn set_auto_volume(mode: crate::auto_volume::Mode) -> std::io::Result<()> {
+    set("auto_volume", mode.as_str())
+}
+
+pub fn set_auto_volume_bounds(min: u8, max: u8) -> std::io::Result<()> {
+    set("auto_volume_min", &min.min(100).to_string())?;
+    set("auto_volume_max", &max.min(100).to_string())
 }
 
 pub fn set_volume_limit(percent: u8) -> std::io::Result<()> {
@@ -385,6 +416,19 @@ pub fn check() -> Vec<String> {
             "mic" => {
                 if v.parse::<MicSelection>().is_err() {
                     issues.push(format!("line {}: mic expects auto|left|right", n + 1));
+                }
+            }
+            "auto_volume" => {
+                if v.parse::<crate::auto_volume::Mode>().is_err() {
+                    issues.push(format!(
+                        "line {}: auto_volume expects off|adaptive|personalized",
+                        n + 1
+                    ));
+                }
+            }
+            "auto_volume_min" | "auto_volume_max" => {
+                if v.parse::<u8>().map(|x| x > 100).unwrap_or(true) {
+                    issues.push(format!("line {}: {k} expects 0..100", n + 1));
                 }
             }
             "volume_limit" | "mic_gain" | "crossfeed_strength" => {

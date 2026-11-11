@@ -112,6 +112,14 @@ fn render_full(s: &DeviceState, bars: bool) -> String {
     if !fx.is_empty() {
         b.row("effects", &fx.join(" · "));
     }
+    if !s.auto_volume.is_empty() && s.auto_volume != "off" {
+        let room = match (s.auto_volume_ambient, s.auto_volume_delta) {
+            (Some(a), Some(d)) => format!(" · room {a} dBFS ({d:+} rel)"),
+            (Some(a), None) => format!(" · room {a} dBFS"),
+            _ => String::new(),
+        };
+        b.row("auto-vol", &format!("{}{room}", s.auto_volume));
+    }
     if !s.mic_status.is_empty() {
         let mut v = s.mic_status.clone();
         if !s.mic_error.is_empty() {
