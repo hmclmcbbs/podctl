@@ -1,7 +1,6 @@
 pub mod aap;
 pub mod aes;
 pub mod audio;
-pub mod auto_volume;
 pub mod ble;
 pub mod bluez;
 pub mod caps;

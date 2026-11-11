@@ -395,7 +395,6 @@ no GPL code is included.
 | AutoEQ by model | `podctl eq autoeq` (Pro 2 today) |
 | Microphone gain / denoise | `podctl mic-gain 0..200`, `podctl mic-noise on\|off` (RNNoise) |
 | Hearing-protection cap | `podctl limit 0..100\|off` (enforced by the daemon) |
-| Adaptive / personalized volume | `podctl auto-volume [off|adaptive|personalized|range min max|reset]` - measures the room with the buds' mic (relative to its quiet floor, so mic gain does not matter); `personalized` learns from your manual volume changes |
 | Volume swipe / adaptive volume | `podctl volume-swipe on\|off`, `podctl adaptive-volume on\|off` |
 | Installation doctor | `podctl doctor` |
 | Battery history | `podctl history` (daemon samples changes, <=1/min) |

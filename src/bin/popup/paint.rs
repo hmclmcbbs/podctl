@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use tiny_skia::*;
 
-use crate::assets::UI_FONT;
+use crate::assets::{UI_FONT, ui_font};
 
 #[derive(Clone, Copy)]
 pub struct Pal {
@@ -99,23 +99,35 @@ impl ttf_parser::OutlineBuilder for Ob<'_> {
     }
 }
 
+/// The primary face: a Simplified-Chinese font when the system has one.
 pub fn face() -> ttf_parser::Face<'static> {
+    let (data, index) = ui_font();
+    ttf_parser::Face::parse(data, index).expect("ui font parses")
+}
+
+/// The bundled Latin face, used for any glyph the CJK face lacks.
+fn latin_face() -> ttf_parser::Face<'static> {
     ttf_parser::Face::parse(UI_FONT, 0).expect("bundled font parses")
 }
 
+fn advance(f: &ttf_parser::Face, g: ttf_parser::GlyphId, px: f32) -> f32 {
+    f.glyph_hor_advance(g).unwrap_or(0) as f32 * (px / f.units_per_em() as f32)
+}
+
 pub fn text_w(s: &str, px: f32, track: f32) -> f32 {
-    let f = face();
-    let k = px / f.units_per_em() as f32;
-    s.chars()
-        .map(|c| {
-            f.glyph_index(c)
-                .and_then(|g| f.glyph_hor_advance(g))
-                .unwrap_or(0) as f32
-                * k
-                + track
-        })
-        .sum::<f32>()
-        - track
+    let primary = face();
+    let latin = latin_face();
+    let mut total = 0.0;
+    for c in s.chars() {
+        total += match primary.glyph_index(c) {
+            Some(g) => advance(&primary, g, px),
+            None => latin
+                .glyph_index(c)
+                .map(|g| advance(&latin, g, px))
+                .unwrap_or(0.0),
+        } + track;
+    }
+    total - track
 }
 
 /// weight: 0 = regular, ~0.5 = semibold (outline stroke in px at 16px).
@@ -131,21 +143,28 @@ pub fn text(
     color: Color,
     track: f32,
 ) {
-    let f = face();
-    let k = px / f.units_per_em() as f32;
+    let primary = face();
+    let latin = latin_face();
     let mut pb = PathBuilder::new();
     let mut pen = x;
     for c in s.chars() {
-        if let Some(g) = f.glyph_index(c) {
-            let mut ob = Ob {
-                pb: &mut pb,
-                x: pen,
-                y: base,
-                k,
-            };
-            f.outline_glyph(g, &mut ob);
-            pen += f.glyph_hor_advance(g).unwrap_or(0) as f32 * k + track;
-        }
+        // Han from the CJK face, everything else from whichever has it.
+        let (f, g) = match primary.glyph_index(c) {
+            Some(g) => (&primary, g),
+            None => match latin.glyph_index(c) {
+                Some(g) => (&latin, g),
+                None => continue,
+            },
+        };
+        let k = px / f.units_per_em() as f32;
+        let mut ob = Ob {
+            pb: &mut pb,
+            x: pen,
+            y: base,
+            k,
+        };
+        f.outline_glyph(g, &mut ob);
+        pen += f.glyph_hor_advance(g).unwrap_or(0) as f32 * k + track;
     }
     if let Some(p) = pb.finish() {
         let paint = paint(color);

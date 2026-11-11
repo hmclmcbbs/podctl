@@ -98,7 +98,6 @@ pub fn print_verb(verb: &str) -> i32 {
         "surround" => SURROUND,
         "crossfeed" => CROSSFEED,
         "limit" => LIMIT_HELP,
-        "auto-volume" => AUTO_VOLUME_HELP,
         "balance" => BALANCE,
         "mono" => MONO,
         "watch" => WATCH,
@@ -107,7 +106,6 @@ pub fn print_verb(verb: &str) -> i32 {
         "one-bud-anc" => ONE_BUD_ANC,
         "chime" => CHIME,
         "volume-swipe" => VOLUME_SWIPE_HELP,
-        "adaptive-volume" => ADAPTIVE_VOLUME_HELP,
         "auto-anc" => AUTO_ANC,
         "completion" => COMPLETION,
         "doctor" => DOCTOR,
@@ -821,13 +819,6 @@ podctl volume-swipe — change volume by swiping the stem
     podctl volume-swipe off
 ";
 
-const ADAPTIVE_VOLUME_HELP: &str = "\
-podctl adaptive-volume — adjust volume to the surroundings
-
-    podctl adaptive-volume on
-    podctl adaptive-volume off
-";
-
 const DOCTOR: &str = "\
 podctl doctor — check the installation and the environment
 
@@ -919,20 +910,4 @@ daemon pushes it back down if something else raises it.
     podctl limit          show the cap
     podctl limit 70       cap at 70%
     podctl limit off      remove the cap
-";
-
-const AUTO_VOLUME_HELP: &str = "\
-podctl auto-volume — adaptive / personalized volume on the host
-
-Measures the room with the built-in microphone and moves the AirPods volume
-inside a range. `adaptive` follows a fixed curve; `personalized` fits a line
-through the volumes you pick by hand while the room level was known, and
-stops steering for 25 seconds after each manual change.
-
-    podctl auto-volume                  show the mode, range and model
-    podctl auto-volume adaptive
-    podctl auto-volume personalized
-    podctl auto-volume off
-    podctl auto-volume range 25 75      lowest and highest allowed %
-    podctl auto-volume reset            forget the learned model
 ";

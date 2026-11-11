@@ -176,8 +176,6 @@ pub const COMMANDS: &[Cmd] = &[
     cmd!("mic-noise", &[], BUDS, &[opt("on|off", ON_OFF)], &[], "RNNoise microphone denoise", Ready),
     cmd!("volume-swipe", &["swipe"], BUDS, &[req("on|off", ON_OFF)], &[],
         "stem volume swipe", Ready),
-    cmd!("adaptive-volume", &["vol-adaptive"], BUDS, &[req("on|off", ON_OFF)], &[],
-        "adaptive volume", Ready),
 
     cmd!("connect", &[], BLUETOOTH, &[], &[], "bring the link up", Ready),
     cmd!("disconnect", &["dc"], BLUETOOTH, &[], &[], "drop the link", Ready),
@@ -203,9 +201,6 @@ pub const COMMANDS: &[Cmd] = &[
         "make them the default sink", Ready),
     cmd!("latency", &[], AUDIO, &[req("ms", &[])], &[],
         "output latency offset", Ready),
-    cmd!("auto-volume", &["autovol"], AUDIO,
-        &[opt("off|adaptive|personalized|status|reset|range", &[]), opt("min", &[]), opt("max", &[])],
-        &[], "adaptive / personalized volume", Ready),
     cmd!("limit", &["volume-limit"], AUDIO, &[opt("0..100|off", &[])], &[],
         "hearing-protection volume cap", Ready),
     cmd!("crossfeed", &["xf"], AUDIO, &[opt("on|off|0..80", &[])], &[],

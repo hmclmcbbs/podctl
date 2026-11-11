@@ -24,7 +24,6 @@ _podctl() {
         'mic-gain:microphone gain %'
         'mic-noise:RNNoise microphone denoise'
         'volume-swipe:stem volume swipe'
-        'adaptive-volume:adaptive volume'
         'connect:bring the link up'
         'disconnect:drop the link'
         'pair:pair AirPods in pairing mode'
@@ -38,7 +37,6 @@ _podctl() {
         'codec:A2DP codec'
         'default:make them the default sink'
         'latency:output latency offset'
-        'auto-volume:adaptive / personalized volume'
         'limit:hearing-protection volume cap'
         'crossfeed:speaker-like stereo crossfeed'
         'balance:left/right balance'
@@ -76,7 +74,6 @@ _podctl() {
         'anc-strength:auto-anc'
         'chime-volume:chime'
         'swipe:volume-swipe'
-        'vol-adaptive:adaptive-volume'
         'dc:disconnect'
         'forget:unpair'
         'ls:list'
@@ -85,7 +82,6 @@ _podctl() {
         'vol:volume'
         'p:profile'
         'default-sink:default'
-        'autovol:auto-volume'
         'volume-limit:limit'
         'xf:crossfeed'
         'bal:balance'
@@ -168,11 +164,6 @@ _podctl() {
             esac
             ;;
         volume-swipe|swipe)
-            case $argpos in
-                1) compadd on off ;;
-            esac
-            ;;
-        adaptive-volume|vol-adaptive)
             case $argpos in
                 1) compadd on off ;;
             esac
@@ -271,7 +262,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime mic-gain mic-noise volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency auto-volume limit crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
+                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime mic-gain mic-noise volume-swipe connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency limit crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
             esac
             ;;
     esac

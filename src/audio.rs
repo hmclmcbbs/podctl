@@ -34,6 +34,40 @@ pub fn sink_for(addr: &str) -> Option<SinkInfo> {
     pick_sink(&out, addr, default.as_deref())
 }
 
+/// The EQ chain's capture sink (see `eq::pipewire`), which is what streams
+/// play into while the chain runs.
+const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
+
+/// The sink whose volume actually controls what you hear. While the EQ
+/// chain runs, streams go through its software-volume sink; the buds' own
+/// sink is hardware volume, which AirPods accept but never apply, so setting
+/// it silently does nothing. Fall back to the buds' sink when there is no
+/// chain.
+pub fn volume_sink(addr: &str) -> Option<SinkInfo> {
+    let out = pactl(&["list", "sinks", "short"]).ok();
+    if let Some(out) = &out {
+        let default = default_sink_name().ok();
+        for line in out.lines() {
+            let mut cols = line.split('\t');
+            let Some(id) = cols.next().and_then(|c| c.parse::<u32>().ok()) else {
+                continue;
+            };
+            let Some(name) = cols.next() else {
+                continue;
+            };
+            if name == EQ_CHAIN_SINK {
+                return Some(SinkInfo {
+                    name: name.to_string(),
+                    address: addr.to_string(),
+                    id,
+                    is_default: default.as_deref() == Some(name),
+                });
+            }
+        }
+    }
+    sink_for(addr)
+}
+
 fn pick_sink(out: &str, addr: &str, default: Option<&str>) -> Option<SinkInfo> {
     let want = bluez_prefix("bluez_output", addr);
     for line in out.lines() {
@@ -326,8 +360,10 @@ pub fn snapshot(addr: &str) -> AudioState {
         return AudioState::default();
     };
     let card = card_for(addr);
-    let volume_percent = parse_sink_volume_percent(&sink.name);
-    let muted = parse_sink_mute(&sink.name);
+    // Read the volume where it is actually applied.
+    let control = volume_sink(addr).unwrap_or_else(|| sink.clone());
+    let volume_percent = parse_sink_volume_percent(&control.name);
+    let muted = parse_sink_mute(&control.name);
     let (profile, codec, available) = match &card {
         Some(c) => (
             logical_profile(&c.active_profile),

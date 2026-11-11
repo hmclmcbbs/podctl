@@ -112,14 +112,6 @@ fn render_full(s: &DeviceState, bars: bool) -> String {
     if !fx.is_empty() {
         b.row("effects", &fx.join(" · "));
     }
-    if !s.auto_volume.is_empty() && s.auto_volume != "off" {
-        let room = match (s.auto_volume_ambient, s.auto_volume_delta) {
-            (Some(a), Some(d)) => format!(" · room {a} dBFS ({d:+} rel)"),
-            (Some(a), None) => format!(" · room {a} dBFS"),
-            _ => String::new(),
-        };
-        b.row("auto-vol", &format!("{}{room}", s.auto_volume));
-    }
     if !s.mic_status.is_empty() {
         let mut v = s.mic_status.clone();
         if !s.mic_error.is_empty() {
@@ -205,9 +197,6 @@ fn settings_line(s: &DeviceState) -> String {
     }
     if let Some(v) = set.volume_swipe {
         parts.push(format!("swipe {}", on_off(v)));
-    }
-    if let Some(v) = set.adaptive_volume {
-        parts.push(format!("adaptive-volume {}", on_off(v)));
     }
     if let Some(lr) = set.loud_sound_reduction {
         parts.push(format!("loud-reduction {}", on_off(lr)));

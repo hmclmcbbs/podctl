@@ -390,17 +390,6 @@ async fn apply_settings(daemon: &Daemon, payload: &[u8]) {
                     .await;
             }
         }
-        setting::ADAPTIVE_VOLUME => {
-            if let Some(b) = wire::switch_from_byte(v0) {
-                daemon
-                    .update_settings_if_changed(|s| {
-                        let prev = s.adaptive_volume;
-                        s.adaptive_volume = Some(b);
-                        prev != Some(b)
-                    })
-                    .await;
-            }
-        }
         setting::CHIME_VOLUME => {
             let prev_changed = daemon
                 .update_settings_if_changed(|s| {

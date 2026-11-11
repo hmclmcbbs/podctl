@@ -3,7 +3,6 @@
 //! actual BlueZ + L2CAP + PipeWire calls live in the sibling modules.
 
 pub mod aap;
-pub mod autovol;
 pub mod dbus;
 mod link;
 mod media;
@@ -50,9 +49,6 @@ impl Drop for PopupGuard {
     }
 }
 
-/// `(mode, room dBFS, dB above the quiet floor)` for the auto-volume row.
-type AutoVolState = (String, Option<i16>, Option<i16>);
-
 pub struct Daemon {
     state: RwLock<DeviceState>,
     events: broadcast::Sender<Event>,
@@ -83,8 +79,6 @@ pub struct Daemon {
     mic_state: std::sync::Arc<std::sync::RwLock<MicStatus>>,
     /// Last battery sample written to the history log.
     battery_log: std::sync::Mutex<Option<Instant>>,
-    /// Host-side auto-volume state, merged into every snapshot.
-    auto_vol_state: std::sync::Arc<std::sync::RwLock<AutoVolState>>,
 }
 
 #[derive(Clone, Default)]
@@ -123,11 +117,6 @@ impl Daemon {
             auto_connect: std::sync::Mutex::new(AutoConnectState::default()),
             mic_state: std::sync::Arc::new(std::sync::RwLock::new(MicStatus::default())),
             battery_log: std::sync::Mutex::new(None),
-            auto_vol_state: std::sync::Arc::new(std::sync::RwLock::new((
-                String::new(),
-                None,
-                None,
-            ))),
         }
     }
 
@@ -343,17 +332,6 @@ impl Daemon {
         .await
     }
 
-    async fn set_adaptive_volume(&self, on: bool) -> Response {
-        self.aap_setting(
-            podctl::aap::setting::ADAPTIVE_VOLUME,
-            podctl::aap::wire::switch_byte(on),
-            |s| {
-                s.adaptive_volume = Some(on);
-            },
-        )
-        .await
-    }
-
     async fn set_chime_volume(&self, level: u8) -> Response {
         self.aap_setting(podctl::aap::setting::CHIME_VOLUME, level, |s| {
             s.chime_volume = Some(level);
@@ -405,11 +383,6 @@ impl Daemon {
         s.balance = cfg.balance;
         s.mono = cfg.mono;
         s.volume_limit = cfg.volume_limit;
-        if let Ok(g) = self.auto_vol_state.read() {
-            s.auto_volume = g.0.clone();
-            s.auto_volume_ambient = g.1;
-            s.auto_volume_delta = g.2;
-        }
         s
     }
 
@@ -595,18 +568,6 @@ impl Daemon {
         changed
     }
 
-    /// Publish the auto-volume mode and the last room reading.
-    pub async fn set_auto_volume_status(
-        &self,
-        mode: &str,
-        ambient_db: Option<i16>,
-        delta_db: Option<i16>,
-    ) {
-        if let Ok(mut g) = self.auto_vol_state.write() {
-            *g = (mode.to_string(), ambient_db, delta_db);
-        }
-    }
-
     pub fn broadcast_event(&self, ev: Event) {
         let _ = self.events.send(ev);
     }
@@ -668,7 +629,6 @@ impl Daemon {
 
             Request::SetOneBudAnc { on } => self.set_one_bud_anc(on).await,
             Request::SetVolumeSwipe { on } => self.set_volume_swipe(on).await,
-            Request::SetAdaptiveVolume { on } => self.set_adaptive_volume(on).await,
             Request::SetChimeVolume { level } => self.set_chime_volume(level).await,
             Request::SetAutoAncLevel { level } => self.set_auto_anc_level(level).await,
 
@@ -967,7 +927,7 @@ async fn audio_set_volume(d: &Daemon, percent: u8) -> Response {
         percent
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sink = podctl::audio::sink_for(&addr)
+        let sink = podctl::audio::volume_sink(&addr)
             .ok_or_else(|| anyhow::anyhow!(podctl::audio::nothing_to_act_on("audio sink")))?;
         podctl::audio::set_volume(&sink, percent)
     })
@@ -989,7 +949,7 @@ async fn audio_set_muted(d: &Daemon, muted: bool) -> Response {
         return Response::err(NO_ADDRESS);
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sink = podctl::audio::sink_for(&addr)
+        let sink = podctl::audio::volume_sink(&addr)
             .ok_or_else(|| anyhow::anyhow!(podctl::audio::nothing_to_act_on("audio sink")))?;
         podctl::audio::set_muted(&sink, muted)
     })
@@ -1056,7 +1016,7 @@ async fn audio_make_default(d: &Daemon) -> Response {
         return Response::err(NO_ADDRESS);
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sink = podctl::audio::sink_for(&addr)
+        let sink = podctl::audio::volume_sink(&addr)
             .ok_or_else(|| anyhow::anyhow!(podctl::audio::nothing_to_act_on("audio sink")))?;
         podctl::audio::set_default(&sink)
     })

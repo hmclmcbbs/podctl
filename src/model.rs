@@ -339,8 +339,6 @@ pub struct PodSettings {
     pub chime_volume: Option<u8>,
     #[serde(default)]
     pub volume_swipe: Option<bool>,
-    #[serde(default)]
-    pub adaptive_volume: Option<bool>,
     pub auto_anc_level: Option<u8>,
 }
 
@@ -396,12 +394,6 @@ pub struct DeviceState {
     pub mono: bool,
     #[serde(default)]
     pub volume_limit: u8,
-    #[serde(default)]
-    pub auto_volume: String,
-    #[serde(default)]
-    pub auto_volume_ambient: Option<i16>,
-    #[serde(default)]
-    pub auto_volume_delta: Option<i16>,
     #[serde(default)]
     pub mic_error: String,
     pub updated_at: i64,

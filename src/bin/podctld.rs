@@ -26,9 +26,6 @@ async fn main() -> anyhow::Result<()> {
     daemon.set_mic_tx(mic_tx);
     let mic = daemon::mic::spawn(Arc::clone(&daemon), mic_rx);
 
-    // Host-side adaptive / personalized volume (no-op while it is off).
-    let _auto_volume = daemon::autovol::spawn(Arc::clone(&daemon));
-
     // D-Bus control interface (org.podctl).
     {
         let d = Arc::clone(&daemon);

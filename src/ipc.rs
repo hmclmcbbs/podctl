@@ -120,9 +120,6 @@ pub enum Request {
     SetVolumeSwipe {
         on: bool,
     },
-    SetAdaptiveVolume {
-        on: bool,
-    },
     SetChimeVolume {
         level: u8,
     },

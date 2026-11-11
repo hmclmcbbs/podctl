@@ -392,7 +392,7 @@ fn snapshot_now() -> podctl::DeviceState {
     if limit > 0
         && s.audio.volume_percent.is_some_and(|v| v > limit)
         && let Some(addr) = s.address.clone()
-        && let Some(sink) = audio::sink_for(&addr)
+        && let Some(sink) = audio::volume_sink(&addr)
     {
         let _ = audio::set_volume(&sink, limit);
         s.audio.volume_percent = Some(limit);

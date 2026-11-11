@@ -48,7 +48,6 @@ pub fn dispatch(req: &Request) -> Response {
         | Request::SetChimeVolume { .. }
         | Request::SetAutoAncLevel { .. }
         | Request::SetVolumeSwipe { .. }
-        | Request::SetAdaptiveVolume { .. }
         | Request::SetEffects { .. }
         | Request::EqGet
         | Request::EqSet { .. }
