@@ -927,9 +927,7 @@ async fn audio_set_volume(d: &Daemon, percent: u8) -> Response {
         percent
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sink = podctl::audio::volume_sink(&addr)
-            .ok_or_else(|| anyhow::anyhow!(podctl::audio::nothing_to_act_on("audio sink")))?;
-        podctl::audio::set_volume(&sink, percent)
+        podctl::audio::set_volume_pair(&addr, percent)
     })
     .await;
     match res {
@@ -949,9 +947,7 @@ async fn audio_set_muted(d: &Daemon, muted: bool) -> Response {
         return Response::err(NO_ADDRESS);
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sink = podctl::audio::volume_sink(&addr)
-            .ok_or_else(|| anyhow::anyhow!(podctl::audio::nothing_to_act_on("audio sink")))?;
-        podctl::audio::set_muted(&sink, muted)
+        podctl::audio::set_mute_pair(&addr, muted)
     })
     .await;
     match res {
@@ -1016,7 +1012,7 @@ async fn audio_make_default(d: &Daemon) -> Response {
         return Response::err(NO_ADDRESS);
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
-        let sink = podctl::audio::volume_sink(&addr)
+        let sink = podctl::audio::sink_for(&addr)
             .ok_or_else(|| anyhow::anyhow!(podctl::audio::nothing_to_act_on("audio sink")))?;
         podctl::audio::set_default(&sink)
     })

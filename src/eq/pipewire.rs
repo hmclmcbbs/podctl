@@ -613,6 +613,12 @@ pub async fn supervise(
             // Give the node a moment to register before pointing the default at it.
             tokio::time::sleep(Duration::from_millis(300)).await;
             restore.lock().await.redirect_default().await;
+            // The filter-chain sink accepts only the first volume it is
+            // given. Park it at 100% so it never attenuates, leaving the
+            // buds' sink as the volume control.
+            if let Some(chain) = crate::audio::chain_sink(&address) {
+                let _ = crate::audio::set_volume(&chain, 100);
+            }
         }
 
         // Track the AirPods sink while the filter runs. pw-dump isn't free,

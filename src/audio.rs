@@ -38,34 +38,61 @@ pub fn sink_for(addr: &str) -> Option<SinkInfo> {
 /// play into while the chain runs.
 const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
 
-/// The sink whose volume actually controls what you hear. While the EQ
-/// chain runs, streams go through its software-volume sink; the buds' own
-/// sink is hardware volume, which AirPods accept but never apply, so setting
-/// it silently does nothing. Fall back to the buds' sink when there is no
-/// chain.
-pub fn volume_sink(addr: &str) -> Option<SinkInfo> {
-    let out = pactl(&["list", "sinks", "short"]).ok();
-    if let Some(out) = &out {
-        let default = default_sink_name().ok();
-        for line in out.lines() {
-            let mut cols = line.split('\t');
-            let Some(id) = cols.next().and_then(|c| c.parse::<u32>().ok()) else {
-                continue;
-            };
-            let Some(name) = cols.next() else {
-                continue;
-            };
-            if name == EQ_CHAIN_SINK {
-                return Some(SinkInfo {
-                    name: name.to_string(),
-                    address: addr.to_string(),
-                    id,
-                    is_default: default.as_deref() == Some(name),
-                });
-            }
+/// The EQ chain's own sink, when the chain is running. Streams play into it
+/// and it feeds the buds, so a volume change has to reach both.
+pub fn chain_sink(addr: &str) -> Option<SinkInfo> {
+    let out = pactl(&["list", "sinks", "short"]).ok()?;
+    let default = default_sink_name().ok();
+    for line in out.lines() {
+        let mut cols = line.split('\t');
+        let Some(id) = cols.next().and_then(|c| c.parse::<u32>().ok()) else {
+            continue;
+        };
+        let Some(name) = cols.next() else {
+            continue;
+        };
+        if name == EQ_CHAIN_SINK {
+            return Some(SinkInfo {
+                name: name.to_string(),
+                address: addr.to_string(),
+                id,
+                is_default: default.as_deref() == Some(name),
+            });
         }
     }
-    sink_for(addr)
+    None
+}
+
+/// Set the volume on the buds' sink *and* on the EQ chain sink, because
+/// either can be the one the user is hearing through. A suspended sink drops
+/// the change, so this is best-effort per sink.
+pub fn set_volume_pair(addr: &str, percent: u8) -> anyhow::Result<()> {
+    let mut first = None;
+    if let Some(sink) = sink_for(addr) {
+        first = Some(set_volume(&sink, percent));
+    }
+    if let Some(chain) = chain_sink(addr) {
+        let _ = set_volume(&chain, percent);
+        // The filter-chain sink only takes the first volume it is given and
+        // ignores later ones; if the change did not stick, park it at 100%
+        // so it stops attenuating and the buds' sink is the control.
+        if parse_sink_volume_percent(&chain.name) != Some(percent) {
+            let _ = set_volume(&chain, 100);
+        }
+    }
+    first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))
+}
+
+/// Mute both sinks; see `set_volume_pair`.
+pub fn set_mute_pair(addr: &str, muted: bool) -> anyhow::Result<()> {
+    let mut first = None;
+    if let Some(sink) = sink_for(addr) {
+        first = Some(set_muted(&sink, muted));
+    }
+    if let Some(chain) = chain_sink(addr) {
+        let _ = set_muted(&chain, muted);
+    }
+    first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))
 }
 
 fn pick_sink(out: &str, addr: &str, default: Option<&str>) -> Option<SinkInfo> {
@@ -360,10 +387,8 @@ pub fn snapshot(addr: &str) -> AudioState {
         return AudioState::default();
     };
     let card = card_for(addr);
-    // Read the volume where it is actually applied.
-    let control = volume_sink(addr).unwrap_or_else(|| sink.clone());
-    let volume_percent = parse_sink_volume_percent(&control.name);
-    let muted = parse_sink_mute(&control.name);
+    let volume_percent = parse_sink_volume_percent(&sink.name);
+    let muted = parse_sink_mute(&sink.name);
     let (profile, codec, available) = match &card {
         Some(c) => (
             logical_profile(&c.active_profile),
