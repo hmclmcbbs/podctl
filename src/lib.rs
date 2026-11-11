@@ -21,6 +21,7 @@ pub mod model;
 pub mod stats;
 pub mod surround;
 pub mod xdg;
+pub mod zh;
 
 pub use caps::{Capabilities, Model};
 pub use ipc::{EqInfo, OkPayload, PressSide, Request, Response, WatchRole, socket_path};

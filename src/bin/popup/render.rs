@@ -72,9 +72,9 @@ impl Snapshot {
     /// The line under the name: the listening mode, nothing else.
     pub fn status(&self) -> &'static str {
         if self.blank() {
-            return "Connecting…";
+            return podctl::zh::CONNECTING;
         }
-        self.mode.map(mode_label).unwrap_or("Connected")
+        self.mode.map(mode_label).unwrap_or(podctl::zh::CONNECTED)
     }
 
     pub fn sample() -> Self {
@@ -109,12 +109,7 @@ impl Snapshot {
 }
 
 pub fn mode_label(m: Mode) -> &'static str {
-    match m {
-        Mode::Off => "Off",
-        Mode::NoiseCancellation => "Noise Cancellation",
-        Mode::Transparency => "Transparency",
-        Mode::Adaptive => "Adaptive Audio",
-    }
+    podctl::zh::mode(m)
 }
 
 /// Device pixels of a `w`×`h` logical buffer at `scale`. Rounded, as the fractional
@@ -763,13 +758,13 @@ mod tests {
     #[test]
     fn the_subtitle_is_the_mode_or_connecting() {
         let mut s = Snapshot::sample();
-        assert_eq!(s.status(), "Noise Cancellation");
+        assert_eq!(s.status(), "降噪");
         s.mode = None;
-        assert_eq!(s.status(), "Connected");
+        assert_eq!(s.status(), "已连接");
         s.left = Pod::default();
         s.right = Pod::default();
         s.case = Pod::default();
-        assert_eq!(s.status(), "Connecting…");
+        assert_eq!(s.status(), "正在连接…");
     }
 
     #[test]

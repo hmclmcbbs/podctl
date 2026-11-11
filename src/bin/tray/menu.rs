@@ -499,7 +499,7 @@ fn start_daemon() {
         };
         warn!(error = %why, "starting podctld failed");
         if let Some(n) = crate::notify::get() {
-            n.failed("Starting podctld", &why).await;
+            n.failed(podctl::zh::STARTING_DAEMON, &why).await;
         }
     });
 }
@@ -516,15 +516,15 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
     let mode = s.settings.mode;
 
     let subhead = match (&s.model, on) {
-        (Some(m), true) => format!("{m} · Connected"),
-        (None, true) => "Connected".into(),
-        (_, false) if !s.paired => "Not paired".into(),
-        (_, false) => "Not connected".into(),
+        (Some(m), true) => format!("{m} · {}", podctl::zh::CONNECTED),
+        (None, true) => podctl::zh::CONNECTED.into(),
+        (_, false) if !s.paired => podctl::zh::NOT_PAIRED.into(),
+        (_, false) => podctl::zh::NOT_CONNECTED.into(),
     };
     let volume = match s.audio.volume_percent {
-        Some(_) if s.audio.muted => "Volume (muted)".to_string(),
-        Some(v) => format!("Volume {v}%"),
-        None => "Volume".into(),
+        Some(_) if s.audio.muted => podctl::zh::VOLUME_MUTED.to_string(),
+        Some(v) => format!("{} {v}%", podctl::zh::VOLUME),
+        None => podctl::zh::VOLUME.into(),
     };
 
     let mut items = vec![
@@ -544,29 +544,32 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
         node(
             DAEMON_DOWN,
             with_icon(
-                text("podctld is not running", true),
+                text(podctl::zh::DAEMON_DOWN, true),
                 "dialog-warning-symbolic",
             )
             .shown(!up),
         ),
-        node(START_DAEMON, text("Start podctld", true).shown(!up)),
+        node(
+            START_DAEMON,
+            text(podctl::zh::START_DAEMON, true).shown(!up),
+        ),
         node(SEP_HEAD, separator()),
         node(
             BAT_LEFT,
-            level("Left", b.left, b.left_charging).shown(on && !single),
+            level(podctl::zh::LEFT, b.left, b.left_charging).shown(on && !single),
         ),
         node(
             BAT_RIGHT,
-            level("Right", b.right, b.right_charging).shown(on && !single),
+            level(podctl::zh::RIGHT, b.right, b.right_charging).shown(on && !single),
         ),
         node(
             BAT_CASE,
-            level("Case", b.case, b.case_charging).shown(on && !single),
+            level(podctl::zh::CASE, b.case, b.case_charging).shown(on && !single),
         ),
         node(
             BAT_ONE,
             level(
-                "Battery",
+                podctl::zh::BATTERY,
                 b.left.or(b.right),
                 b.left_charging || b.right_charging,
             )
@@ -575,7 +578,11 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
         node(
             BAT_LAST,
             text(
-                &format!("Last seen: {}", s.levels().unwrap_or_default()),
+                &format!(
+                    "{}：{}",
+                    podctl::zh::LAST_SEEN,
+                    s.levels().unwrap_or_default()
+                ),
                 true,
             )
             .shown(up && !s.connected && s.battery.any_known()),
@@ -583,13 +590,16 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
         node(SEP_BAT, separator()),
         node(
             CONNECT,
-            text("Connect", true).shown(up && !s.connected && s.paired),
+            text(podctl::zh::CONNECT, true).shown(up && !s.connected && s.paired),
         ),
         node(
             NOT_PAIRED,
-            text("Not paired — run 'podctl pair'", false).shown(up && !s.paired),
+            text(podctl::zh::PAIR_HINT, false).shown(up && !s.paired),
         ),
-        node(NOISE, text("Noise Control", false).shown(on && noise)),
+        node(
+            NOISE,
+            text(podctl::zh::NOISE_CONTROL, false).shown(on && noise),
+        ),
         node(
             MODE_ANC,
             radio(
@@ -618,7 +628,7 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
         node(
             CONV,
             check(
-                "Conversation Awareness",
+                podctl::zh::CONVERSATION_AWARENESS,
                 s.settings.conv_awareness == Some(ConvAwareness::On),
             )
             .shown(on && caps.has_conv_awareness),
@@ -637,67 +647,67 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
                 })
                 .chain([
                     node(SEP_VOL, separator()),
-                    node(MUTE, check("Mute", s.audio.muted)),
+                    node(MUTE, check(podctl::zh::MUTE, s.audio.muted)),
                 ])
                 .collect(),
         ),
         submenu(
             OUTPUT,
-            text("Audio Output", true).shown(on && s.audio.profile.is_some()),
+            text(podctl::zh::AUDIO_OUTPUT, true).shown(on && s.audio.profile.is_some()),
             vec![
                 node(
                     OUT_MUSIC,
                     radio(
-                        "Music (high quality)",
+                        podctl::zh::MUSIC,
                         s.audio.profile == Some(Profile::HighQuality),
                     ),
                 ),
                 node(
                     OUT_CALLS,
-                    radio("Calls (headset)", s.audio.profile == Some(Profile::Headset)),
+                    radio(podctl::zh::CALLS, s.audio.profile == Some(Profile::Headset)),
                 ),
                 node(SEP_OUT, separator()),
                 node(
                     OUT_DEFAULT,
-                    check("Default output", s.audio.is_default_sink),
+                    check(podctl::zh::DEFAULT_OUTPUT, s.audio.is_default_sink),
                 ),
             ],
         ),
         submenu(
             MORE,
-            text("More", true)
+            text(podctl::zh::MORE, true)
                 .shown(on && (caps.has_ear_detection_setting || caps.has_mic_selection)),
             vec![
                 node(
                     EAR,
                     check(
-                        "Automatic Ear Detection",
+                        podctl::zh::EAR_DETECTION,
                         s.settings.ear_detection == Some(true),
                     )
                     .shown(caps.has_ear_detection_setting),
                 ),
                 submenu(
                     MIC,
-                    text("Microphone", true).shown(caps.has_mic_selection),
+                    text(podctl::zh::MICROPHONE, true).shown(caps.has_mic_selection),
                     vec![
                         node(
                             MIC_AUTO,
                             radio(
-                                "Automatic",
+                                podctl::zh::AUTOMATIC,
                                 s.settings.mic_selection == Some(MicSelection::Auto),
                             ),
                         ),
                         node(
                             MIC_LEFT,
                             radio(
-                                "Always Left",
+                                podctl::zh::ALWAYS_LEFT,
                                 s.settings.mic_selection == Some(MicSelection::AlwaysLeft),
                             ),
                         ),
                         node(
                             MIC_RIGHT,
                             radio(
-                                "Always Right",
+                                podctl::zh::ALWAYS_RIGHT,
                                 s.settings.mic_selection == Some(MicSelection::AlwaysRight),
                             ),
                         ),
@@ -705,44 +715,50 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
                 ),
             ],
         ),
-        submenu(SETTINGS, text("Settings", true).shown(up), {
+        submenu(SETTINGS, text(podctl::zh::SETTINGS, true).shown(up), {
             let eq_label = if s.eq_preset.is_empty() {
-                "Equalizer: off".to_string()
+                format!("{}：{}", podctl::zh::EQUALIZER, podctl::zh::OFF)
             } else {
-                format!("Equalizer: {}", s.eq_preset)
+                format!(
+                    "{}：{}",
+                    podctl::zh::EQUALIZER,
+                    podctl::zh::preset(&s.eq_preset)
+                )
             };
-            let mut eq_children = vec![node(EQ_OFF, radio("Off", s.eq_preset.is_empty()))];
+            let mut eq_children =
+                vec![node(EQ_OFF, radio(podctl::zh::OFF, s.eq_preset.is_empty()))];
             for (i, id) in s.eq_presets.iter().enumerate() {
                 eq_children.push(node(
                     EQ_PRESET_BASE + i as i32,
-                    radio(id, s.eq_preset == *id),
+                    radio(podctl::zh::preset(id), s.eq_preset == *id),
                 ));
             }
+            eq_children.push(node(EQ_CURVE, text(podctl::zh::FREQUENCY_RESPONSE, true)));
             vec![
                 submenu(EQ_MENU, text(&eq_label, true), eq_children),
-                node(MIC_SRC, check("Microphone source", s.mic_source)),
-                node(BLE_SWITCH, check("Listen for case (BLE)", s.ble)),
+                node(MIC_SRC, check(podctl::zh::MICROPHONE_SOURCE, s.mic_source)),
+                node(BLE_SWITCH, check(podctl::zh::LISTEN_FOR_CASE, s.ble)),
                 submenu(
                     BALANCE_MENU,
-                    text(&format!("Balance: {}", s.balance), true),
+                    text(&format!("{}：{}", podctl::zh::BALANCE, s.balance), true),
                     BALANCE_STEPS
                         .iter()
                         .map(|(id, v)| node(*id, radio(&format!("{v}"), s.balance == *v)))
                         .collect(),
                 ),
-                node(CROSSFEED, check("Crossfeed", s.crossfeed)),
-                node(MONO, check("Mono", s.mono)),
-                node(SURROUND, check("7.1 Virtual Surround", s.surround)),
+                node(CROSSFEED, check(podctl::zh::CROSSFEED, s.crossfeed)),
+                node(MONO, check(podctl::zh::MONO, s.mono)),
+                node(SURROUND, check(podctl::zh::SURROUND, s.surround)),
             ]
         }),
         node(SEP_LINK, separator()),
-        node(DISCONNECT, text("Disconnect", true).shown(on)),
+        node(DISCONNECT, text(podctl::zh::DISCONNECT, true).shown(on)),
         node(
             POPUP,
-            text("Show bubble", true).shown(up && left_click != LeftClick::Popup),
+            text(podctl::zh::SHOW_BUBBLE, true).shown(up && left_click != LeftClick::Popup),
         ),
         node(SEP_END, separator()),
-        node(QUIT, text("Quit", true)),
+        node(QUIT, text(podctl::zh::QUIT, true)),
     ];
     tidy_separators(&mut items);
     items
@@ -848,7 +864,7 @@ impl Shown for Props {
 /// menu for.
 fn level(label: &str, pct: Option<u8>, charging: bool) -> Props {
     match pct {
-        Some(p) if charging => text(&format!("{label}  {p}%  ⚡ charging"), true),
+        Some(p) if charging => text(&format!("{label}  {p}%  ⚡ {}", podctl::zh::CHARGING), true),
         Some(p) => text(&format!("{label}  {p}%"), true),
         None => text(label, true).shown(false),
     }
@@ -955,27 +971,27 @@ mod tests {
             shown(&pro2()),
             [
                 "Test AirPods",
-                "AirPods Pro 2 · Connected",
+                "AirPods Pro 2 · 已连接",
                 "---",
-                "Left  80%",
-                "Right  75%",
-                "Case  40%  ⚡ charging",
+                "左  80%",
+                "右  75%",
+                "充电盒  40%  ⚡ 充电中",
                 "---",
-                "Noise Control",
-                "Noise Cancellation",
-                "Adaptive",
-                "Transparency",
-                "Off",
-                "Conversation Awareness",
+                "噪声控制",
+                "降噪",
+                "自适应",
+                "通透模式",
+                "关闭",
+                podctl::zh::CONVERSATION_AWARENESS,
                 "---",
-                "Volume 45%",
-                "Audio Output",
-                "More",
-                "Settings",
+                "音量 45%",
+                "音频输出",
+                "更多",
+                "设置",
                 "---",
-                "Disconnect",
+                "断开连接",
                 "---",
-                "Quit",
+                "退出",
             ]
         );
     }
@@ -989,15 +1005,15 @@ mod tests {
             shown(&s),
             [
                 "Test AirPods",
-                "Not connected",
+                "未连接",
                 "---",
-                "Last seen: L 80%",
+                "上次出现：左 80%",
                 "---",
-                "Connect",
+                "连接",
                 "---",
-                "Settings",
+                "设置",
                 "---",
-                "Quit",
+                "退出",
             ]
         );
     }
@@ -1013,13 +1029,13 @@ mod tests {
             shown(&s),
             [
                 "AirPods",
-                "Not paired",
+                "未配对",
                 "---",
-                "Not paired — run 'podctl pair'",
+                "未配对 — 运行“podctl pair”",
                 "---",
-                "Settings",
+                "设置",
                 "---",
-                "Quit",
+                "退出",
             ]
         );
     }
@@ -1029,10 +1045,7 @@ mod tests {
         let mut s = pro2();
         s.daemon_up = false;
         s.forget_link();
-        assert_eq!(
-            shown(&s),
-            ["podctld is not running", "Start podctld", "---", "Quit"]
-        );
+        assert_eq!(shown(&s), ["podctld 未运行", "启动 podctld", "---", "退出"]);
     }
 
     #[test]
@@ -1040,8 +1053,8 @@ mod tests {
         let mut s = pro2();
         s.capabilities = Model::Gen3.capabilities();
         let labels = shown(&s);
-        assert!(!labels.iter().any(|l| l == "Noise Control" || l == "Off"));
-        assert!(labels.iter().any(|l| l == "Volume 45%"));
+        assert!(!labels.iter().any(|l| l == "噪声控制" || l == "关闭"));
+        assert!(labels.iter().any(|l| l == "音量 45%"));
     }
 
     #[test]

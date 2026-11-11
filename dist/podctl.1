@@ -107,10 +107,10 @@ the nearest, 100 being less-noise.
 .BI "chime, chime-volume " "0..100"
 System tone / chime volume.
 .TP
-.BI "volume-swipe " "on|off"
+.BI "volume-swipe, swipe " "on|off"
 Change volume by swiping the stem.
 .TP
-.BI "adaptive-volume " "on|off"
+.BI "adaptive-volume, vol-adaptive " "on|off"
 Let the buds adjust volume to the surroundings.
 .SS Bluetooth
 .TP
@@ -227,14 +227,18 @@ a running daemon notices a change within a few seconds.
 .B ping
 Daemon health check.
 .TP
-.BR crossfeed " [" on|off|0..80 "]"
+.BR "crossfeed, xf " "[" on|off|0..80 "]"
 Mix a little of each channel into the other (speaker-like stereo).
 .TP
-.BI "balance " "-100..100"
+.BI "balance, bal " "-100..100"
 Left/right balance; positive toward the left ear.
 .TP
 .BR mono " [" on|off "]"
 Downmix to mono.
+.TP
+.BI "limit, volume-limit " "0..100|off"
+Hearing-protection volume cap; the daemon keeps the AirPods sink at or
+below it.
 .TP
 .B history
 Battery levels over time, sampled by the daemon when they change.

@@ -142,7 +142,7 @@ async fn apply_status(state: &SharedState, ds: DeviceState) {
     // clobber a model we already resolved, or the menu would disable
     // Mode/Conv and the tooltip would show "unknown model".
     if ds.capabilities.model != podctl::caps::Model::Unknown {
-        s.model = Some(ds.capabilities.model.label().to_string());
+        s.model = Some(podctl::zh::model(ds.capabilities.model).to_string());
         s.capabilities = ds.capabilities;
     }
     s.battery = ds.battery;

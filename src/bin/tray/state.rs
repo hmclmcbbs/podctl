@@ -135,25 +135,24 @@ impl TrayState {
     pub fn levels(&self) -> Option<String> {
         let mut parts = Vec::with_capacity(3);
         if let Some(l) = self.battery.left {
-            parts.push(format_part("L", l, self.battery.left_charging));
+            parts.push(format_part(podctl::zh::LEFT, l, self.battery.left_charging));
         }
         if let Some(r) = self.battery.right {
-            parts.push(format_part("R", r, self.battery.right_charging));
+            parts.push(format_part(
+                podctl::zh::RIGHT,
+                r,
+                self.battery.right_charging,
+            ));
         }
         if let Some(c) = self.battery.case {
-            parts.push(format_part("Case", c, self.battery.case_charging));
+            parts.push(format_part(podctl::zh::CASE, c, self.battery.case_charging));
         }
         (!parts.is_empty()).then(|| parts.join(" · "))
     }
 }
 
 pub fn mode_label(m: Mode) -> &'static str {
-    match m {
-        Mode::Off => "Off",
-        Mode::NoiseCancellation => "Noise Cancellation",
-        Mode::Transparency => "Transparency",
-        Mode::Adaptive => "Adaptive",
-    }
+    podctl::zh::mode(m)
 }
 
 fn format_part(label: &str, pct: u8, charging: bool) -> String {

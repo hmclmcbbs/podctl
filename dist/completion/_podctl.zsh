@@ -21,6 +21,8 @@ _podctl() {
         'one-bud-anc:keep ANC with one bud in'
         'auto-anc:how much noise Adaptive lets in'
         'chime:volume of the buds tones'
+        'mic-gain:microphone gain %'
+        'mic-noise:RNNoise microphone denoise'
         'volume-swipe:stem volume swipe'
         'adaptive-volume:adaptive volume'
         'connect:bring the link up'
@@ -36,6 +38,7 @@ _podctl() {
         'codec:A2DP codec'
         'default:make them the default sink'
         'latency:output latency offset'
+        'limit:hearing-protection volume cap'
         'crossfeed:speaker-like stereo crossfeed'
         'balance:left/right balance'
         'mono:mono downmix'
@@ -81,6 +84,7 @@ _podctl() {
         'vol:volume'
         'p:profile'
         'default-sink:default'
+        'volume-limit:limit'
         'xf:crossfeed'
         'bal:balance'
         'w:watch'
@@ -154,6 +158,11 @@ _podctl() {
         auto-anc|anc-strength)
             case $argpos in
                 1) compadd less-noise default more-noise ;;
+            esac
+            ;;
+        mic-noise)
+            case $argpos in
+                1) compadd on off ;;
             esac
             ;;
         volume-swipe|swipe)
@@ -260,7 +269,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
+                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime mic-gain mic-noise volume-swipe adaptive-volume connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency limit crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
             esac
             ;;
     esac

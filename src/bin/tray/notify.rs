@@ -156,16 +156,19 @@ impl Notifier {
 
 /// "Left AirPod at 9% · Right 34%", the lower one first.
 fn bud_levels(b: &Battery) -> String {
-    let mut buds: Vec<(&str, u8)> = [("Left", b.left), ("Right", b.right)]
-        .into_iter()
-        .filter_map(|(side, pct)| pct.map(|p| (side, p)))
-        .collect();
+    let mut buds: Vec<(&str, u8)> = [
+        (podctl::zh::LEFT_EAR, b.left),
+        (podctl::zh::RIGHT_EAR, b.right),
+    ]
+    .into_iter()
+    .filter_map(|(side, pct)| pct.map(|p| (side, p)))
+    .collect();
     buds.sort_by_key(|&(_, p)| p);
     let mut parts = buds.into_iter();
     let Some((side, pct)) = parts.next() else {
         return String::new();
     };
-    let mut out = format!("{side} AirPod at {pct}%");
+    let mut out = format!("{side} AirPods 电量 {pct}%");
     for (side, pct) in parts {
         out.push_str(&format!(" · {side} {pct}%"));
     }
@@ -323,11 +326,11 @@ mod tests {
 
     #[test]
     fn the_text_names_the_low_bud_first() {
-        assert_eq!(bud_levels(&buds(34, 9)), "Right AirPod at 9% · Left 34%");
+        assert_eq!(bud_levels(&buds(34, 9)), "右耳 AirPods 电量 9% · 左耳 34%");
         let one = Battery {
             left: Some(8),
             ..Battery::default()
         };
-        assert_eq!(bud_levels(&one), "Left AirPod at 8%");
+        assert_eq!(bud_levels(&one), "左耳 AirPods 电量 8%");
     }
 }

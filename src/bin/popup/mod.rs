@@ -762,12 +762,16 @@ fn apply(cmd: Cmd, card: &mut Card, be: &mut dyn Backend) -> Applied {
 /// The card in words: device name, then the levels it shows.
 fn labels(snap: &Snapshot) -> (String, String) {
     let mut parts = Vec::with_capacity(3);
-    for (side, pod) in [("L", snap.left), ("R", snap.right), ("Case", snap.case)] {
+    for (side, pod) in [
+        (podctl::zh::LEFT, snap.left),
+        (podctl::zh::RIGHT, snap.right),
+        (podctl::zh::CASE, snap.case),
+    ] {
         if let Some(level) = pod.level {
             parts.push(if pod.charging {
-                format!("{side} {level} % charging")
+                format!("{side} {level}% {}", podctl::zh::CHARGING)
             } else {
-                format!("{side} {level} %")
+                format!("{side} {level}%")
             });
         }
     }
@@ -776,10 +780,10 @@ fn labels(snap: &Snapshot) -> (String, String) {
     } else if snap.connected {
         snap.mode
             .map(render::mode_label)
-            .unwrap_or("Connected")
+            .unwrap_or(podctl::zh::CONNECTED)
             .to_string()
     } else {
-        "Disconnected".into()
+        podctl::zh::DISCONNECTED.into()
     };
     (snap.name.clone(), body)
 }
@@ -1737,7 +1741,7 @@ mod tests {
     fn levels_become_one_line() {
         let (title, body) = labels(&snap());
         assert_eq!(title, "AirPods Pro 2");
-        assert_eq!(body, "L 82 % · R 79 % · Case 64 % charging");
+        assert_eq!(body, "左 82% · 右 79% · 充电盒 64% 充电中");
     }
 
     #[test]
@@ -1746,10 +1750,10 @@ mod tests {
         s.left = Pod::default();
         s.right = Pod::default();
         s.case = Pod::default();
-        assert_eq!(labels(&s).1, "Transparency");
+        assert_eq!(labels(&s).1, "通透模式");
         s.mode = None;
-        assert_eq!(labels(&s).1, "Connected");
+        assert_eq!(labels(&s).1, "已连接");
         s.connected = false;
-        assert_eq!(labels(&s).1, "Disconnected");
+        assert_eq!(labels(&s).1, "已断开连接");
     }
 }

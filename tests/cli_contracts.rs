@@ -89,10 +89,11 @@ fn an_option_the_verb_does_not_take_is_refused() {
 /// A typo should point at the command that was meant.
 #[test]
 fn a_typo_gets_a_suggestion() {
-    let out = podctl(&["stauts"]);
+    // "stats" is a real command now, so use a typo that only fits "status".
+    let out = podctl(&["statuss"]);
     assert_eq!(out.status.code(), Some(64));
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("unknown command 'stauts'"), "{err}");
+    assert!(err.contains("unknown command 'statuss'"), "{err}");
     assert!(err.contains("did you mean 'status'"), "{err}");
 }
 
