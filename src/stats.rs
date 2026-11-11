@@ -36,6 +36,15 @@ fn save(s: &Stats) {
     let _ = std::fs::write(p, serde_json::to_string(s).unwrap_or_default());
 }
 
+/// Drop a session left open by a daemon that was killed (the time since is
+/// unknowable, so it is not counted).
+pub fn close_stale_session() {
+    let mut s = load();
+    if s.connected_since.take().is_some() {
+        save(&s);
+    }
+}
+
 pub fn record_connect() {
     let mut s = load();
     let t = now();

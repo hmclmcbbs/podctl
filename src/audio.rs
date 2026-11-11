@@ -38,6 +38,11 @@ pub fn sink_for(addr: &str) -> Option<SinkInfo> {
 /// play into while the chain runs.
 const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
 
+/// The volume a sink is at, in percent.
+pub fn volume_percent(name: &str) -> Option<u8> {
+    parse_sink_volume_percent(name)
+}
+
 /// A sink by its node name.
 pub fn sink_by_name(name: &str) -> Option<SinkInfo> {
     let out = pactl(&["list", "sinks", "short"]).ok()?;
@@ -78,13 +83,10 @@ pub fn set_volume_pair(addr: &str, percent: u8) -> anyhow::Result<()> {
         first = Some(set_volume(&sink, percent));
     }
     if let Some(chain) = chain_sink(addr) {
+        // The filter-chain sink takes the first volume it is given and
+        // ignores later ones, so keep it at the requested level: never park
+        // it at 100% or switching presets would jump the loudness.
         let _ = set_volume(&chain, percent);
-        // The filter-chain sink only takes the first volume it is given and
-        // ignores later ones; if the change did not stick, park it at 100%
-        // so it stops attenuating and the buds' sink is the control.
-        if parse_sink_volume_percent(&chain.name) != Some(percent) {
-            let _ = set_volume(&chain, 100);
-        }
     }
     first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))
 }

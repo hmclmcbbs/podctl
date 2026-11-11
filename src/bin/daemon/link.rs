@@ -160,7 +160,11 @@ pub async fn run(daemon: Arc<Daemon>) {
             aap.watchdog(&daemon).await;
         }
         tokio::select! {
-            _ = sleep(POLL_INTERVAL) => {}
+            _ = sleep(if prev_connected {
+                POLL_INTERVAL
+            } else {
+                Duration::from_secs(1)
+            }) => {}
             _ = daemon.link_wake.notified() => sleep(LINK_DROP_SETTLE).await,
         }
     }
@@ -431,9 +435,15 @@ pub async fn bt_connect(daemon: &Daemon) -> Response {
     };
     match tokio::task::spawn_blocking(move || bluez::connect(&addr)).await {
         Ok(Ok(())) => {
-            let mut s = daemon.state.write().await;
-            s.connected = true;
-            Daemon::touch(&mut s);
+            {
+                let mut s = daemon.state.write().await;
+                s.connected = true;
+                Daemon::touch(&mut s);
+            }
+            // Poll right away instead of waiting for the next tick: the AAP
+            // task only starts once a poll sees the link, and that wait is
+            // most of the "connect feels slow" delay.
+            daemon.link_wake.notify_one();
             Response::ok_done()
         }
         Ok(Err(e)) => Response::err_code(bluez::error_code_for(&e.to_string()), format!("{e}")),

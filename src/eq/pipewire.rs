@@ -627,10 +627,14 @@ pub async fn supervise(
             tokio::time::sleep(Duration::from_millis(300)).await;
             restore.lock().await.redirect_default().await;
             // The filter-chain sink accepts only the first volume it is
-            // given. Park it at 100% so it never attenuates, leaving the
-            // buds' sink as the volume control.
+            // given and starts at 100%, which would make every preset
+            // switch jump to full loudness. Start it at the level the buds
+            // are already at instead.
             if let Some(chain) = crate::audio::chain_sink(&address) {
-                let _ = crate::audio::set_volume(&chain, 100);
+                let level = crate::audio::sink_for(&address)
+                    .and_then(|buds| crate::audio::volume_percent(&buds.name))
+                    .unwrap_or(100);
+                let _ = crate::audio::set_volume(&chain, level);
             }
         }
 

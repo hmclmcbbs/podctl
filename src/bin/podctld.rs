@@ -13,6 +13,9 @@ async fn main() -> anyhow::Result<()> {
 
     info!("podctld starting");
 
+    // A session left open by a daemon that was killed has no knowable end;
+    // drop it so the next disconnect does not count hours of downtime.
+    podctl::stats::close_stale_session();
     let daemon = Arc::new(Daemon::new());
 
     {
@@ -60,6 +63,10 @@ async fn main() -> anyhow::Result<()> {
     }
 
     // Stop the EQ and undo its routing before we go.
+    // Close the open session so `podctl stats` counts this time too.
+    if daemon.snapshot().await.connected {
+        podctl::stats::record_disconnect();
+    }
     daemon.eq_shutdown().await;
     mic.shutdown();
     // Asked for politely, so the duck does not outlive us.
