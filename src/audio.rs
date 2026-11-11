@@ -38,29 +38,35 @@ pub fn sink_for(addr: &str) -> Option<SinkInfo> {
 /// play into while the chain runs.
 const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
 
+/// A sink by its node name.
+pub fn sink_by_name(name: &str) -> Option<SinkInfo> {
+    let out = pactl(&["list", "sinks", "short"]).ok()?;
+    let default = default_sink_name().ok();
+    out.lines().find_map(|line| {
+        let mut cols = line.split('\t');
+        let id = cols.next()?.parse::<u32>().ok()?;
+        let n = cols.next()?;
+        (n == name).then(|| SinkInfo {
+            name: n.to_string(),
+            address: String::new(),
+            id,
+            is_default: default.as_deref() == Some(n),
+        })
+    })
+}
+
+/// Whether a sink with this node name exists right now.
+pub fn has_sink(name: &str) -> bool {
+    sink_by_name(name).is_some()
+}
+
 /// The EQ chain's own sink, when the chain is running. Streams play into it
 /// and it feeds the buds, so a volume change has to reach both.
 pub fn chain_sink(addr: &str) -> Option<SinkInfo> {
-    let out = pactl(&["list", "sinks", "short"]).ok()?;
-    let default = default_sink_name().ok();
-    for line in out.lines() {
-        let mut cols = line.split('\t');
-        let Some(id) = cols.next().and_then(|c| c.parse::<u32>().ok()) else {
-            continue;
-        };
-        let Some(name) = cols.next() else {
-            continue;
-        };
-        if name == EQ_CHAIN_SINK {
-            return Some(SinkInfo {
-                name: name.to_string(),
-                address: addr.to_string(),
-                id,
-                is_default: default.as_deref() == Some(name),
-            });
-        }
-    }
-    None
+    sink_by_name(EQ_CHAIN_SINK).map(|mut s| {
+        s.address = addr.to_string();
+        s
+    })
 }
 
 /// Set the volume on the buds' sink *and* on the EQ chain sink, because

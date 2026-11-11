@@ -25,6 +25,9 @@ use tracing::{debug, info, warn};
 use super::preset::{EqPreset, FilterType};
 use super::{StatusSink, run_cmd};
 
+/// The surround chain's sink (see `crate::surround`).
+const SURROUND_SINK: &str = "podctl_surround";
+
 pub const SINK_NODE: &str = "airpods_eq_sink";
 const OUT_NODE: &str = "airpods_eq_output";
 
@@ -537,10 +540,19 @@ impl Restore {
     async fn redirect_default(&mut self) {
         if self.previous_default.is_none() {
             // Never remember ourselves as "previous" (e.g. after a crash).
-            let prev = get_configured_default().await.filter(|d| d != SINK_NODE);
+            let prev = get_configured_default()
+                .await
+                .filter(|d| d != SINK_NODE && d != SURROUND_SINK);
             self.previous_default = Some(prev);
         }
-        set_configured_default(Some(SINK_NODE)).await;
+        // With the surround chain in front of us, streams belong on its sink;
+        // the EQ chain then sits between it and the buds.
+        let want = if crate::audio::has_sink(SURROUND_SINK) {
+            SURROUND_SINK
+        } else {
+            SINK_NODE
+        };
+        set_configured_default(Some(want)).await;
     }
 
     pub async fn run(self) {
@@ -548,7 +560,8 @@ impl Restore {
         if let Some(prev) = self.previous_default {
             // Only restore if we're still the default — the user may have
             // picked something else in the meantime.
-            if get_configured_default().await.as_deref() == Some(SINK_NODE) {
+            let ours = |d: Option<&str>| matches!(d, Some(SINK_NODE) | Some(SURROUND_SINK));
+            if ours(get_configured_default().await.as_deref()) {
                 debug!("restoring default sink to {prev:?}");
                 set_configured_default(prev.as_deref()).await;
             }
@@ -625,6 +638,16 @@ pub async fn supervise(
         // so poll quickly only while waiting and rarely once active.
         let exit = loop {
             let current = find_bluez_sink(&address).await;
+            // A legacy chain whose PipeWire connection dropped keeps the
+            // process alive with no nodes: it looks active while doing
+            // nothing. Give a fresh chain a grace period, then require it to
+            // still own its sink.
+            if !smart
+                && started.elapsed() > Duration::from_secs(5)
+                && crate::audio::chain_sink(&address).is_none()
+            {
+                break None;
+            }
             match &current {
                 Some(name) if smart || *name == sink => status.active(),
                 Some(_) => break None, // legacy: pinned node was replaced — respawn

@@ -14,6 +14,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 const SINK_NAME: &str = "podctl_surround";
+/// The EQ chain's capture sink, when the chain runs.
+const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
 const OUT_NAME: &str = "podctl_surround_out";
 
 /// Where the runtime chain config and the state file live.
@@ -236,8 +238,15 @@ pub fn enable() -> Result<String, String> {
     let sofa = find_sofa().ok_or_else(|| {
         "no HRTF dataset found (install libmysofa: /usr/share/libmysofa/default.sofa)".to_string()
     })?;
-    let target = airpods_sink()
-        .ok_or_else(|| "no AirPods sink found — connect them first (podctl connect)".to_string())?;
+    // Sit in front of the EQ chain when it is running, so HRTF and EQ
+    // compose: streams -> this sink -> EQ chain sink -> buds.
+    let target = if crate::audio::has_sink(EQ_CHAIN_SINK) {
+        EQ_CHAIN_SINK.to_string()
+    } else {
+        airpods_sink().ok_or_else(|| {
+            "no AirPods sink found — connect them first (podctl connect)".to_string()
+        })?
+    };
     let previous_default = default_sink().unwrap_or_default();
 
     let dir = runtime_dir();
@@ -300,13 +309,27 @@ pub fn enable() -> Result<String, String> {
     let _ = Command::new("pactl")
         .args(["set-default-sink", SINK_NAME])
         .status();
-    // Move what is already playing onto the virtual sink.
-    if let Ok(out) = Command::new("pactl")
-        .args(["list", "short", "sink-inputs"])
-        .output()
-    {
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
-            if let Some(id) = line.split('\t').next() {
+    // Move what is already playing onto the virtual sink — but never our own
+    // filter-chain streams: moving `podctl_surround_out` into its own sink is
+    // a feedback loop, and moving `airpods_eq_output` breaks the EQ chain.
+    if let Ok(out) = Command::new("pactl").args(["list", "sink-inputs"]).output() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut current: Option<&str> = None;
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(rest) = line.strip_prefix("Sink Input #") {
+                current = Some(rest);
+                continue;
+            }
+            let Some(name) = line.strip_prefix("node.name = ") else {
+                continue;
+            };
+            let name = name.trim().trim_matches('"');
+            let ours = name.starts_with("airpods_eq_") || name.starts_with("podctl_");
+            if ours {
+                continue;
+            }
+            if let Some(id) = current {
                 let _ = Command::new("pactl")
                     .args(["move-sink-input", id, SINK_NAME])
                     .status();
