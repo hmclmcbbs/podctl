@@ -33,10 +33,16 @@ pub async fn detect() -> Option<bool> {
     // The server must be up and we must be able to spawn our own instance.
     run_cmd("pw-cli", &["info", "0"]).await.ok()?;
     which("pipewire")?;
-    let smart = match run_cmd("wireplumber", &["--version"]).await {
-        Ok(out) => wireplumber_supports_smart_filters(&out),
-        Err(_) => false,
-    };
+    // WirePlumber 0.5.x advertises smart filters, but on 0.5.18 + PipeWire
+    // 1.6.10 the chain loads and links yet never processes audio: a +20 dB
+    // band is measured as a no-op. The explicit loopback (legacy) routing
+    // does apply the graph, so it is the default; PODCTL_EQ_SMART=1 opts
+    // back into the smart filter for the systems where it works.
+    let smart = std::env::var_os("PODCTL_EQ_SMART").is_some()
+        && match run_cmd("wireplumber", &["--version"]).await {
+            Ok(out) => wireplumber_supports_smart_filters(&out),
+            Err(_) => false,
+        };
     Some(smart)
 }
 
@@ -268,11 +274,19 @@ context.modules = [
         let b = effects.balance.clamp(-100, 100) as f64 / 100.0;
         let gl = if b > 0.0 { 1.0 - b } else { 1.0 };
         let gr = if b < 0.0 { 1.0 + b } else { 1.0 };
+        // There is no `gain` builtin label here; a high shelf at 0 Hz is
+        // PipeWire's idiom for a flat gain stage (the preamp uses it too).
+        // Never emit -inf: a hard mute is -60 dB, which PipeWire accepts.
+        let db = |linear: f64| (20.0 * linear.log10()).max(-60.0);
+        let gl_db = db(gl);
+        let gr_db = db(gr);
         nodes.push(format!(
-            "          {{ type = builtin name = balL label = gain control = {{ \"Gain\" = {gl:.3} }} }}"
+            "          {{ type = builtin name = balL label = bq_highshelf \
+             control = {{ \"Freq\" = 0.00 \"Q\" = 1.000 \"Gain\" = {gl_db:.2} }} }}"
         ));
         nodes.push(format!(
-            "          {{ type = builtin name = balR label = gain control = {{ \"Gain\" = {gr:.3} }} }}"
+            "          {{ type = builtin name = balR label = bq_highshelf \
+             control = {{ \"Freq\" = 0.00 \"Q\" = 1.000 \"Gain\" = {gr_db:.2} }} }}"
         ));
         links.push(format!(
             "          {{ output = \"{}:Out\" input = \"balL:In\" }}",
@@ -326,8 +340,6 @@ context.modules = [
     args = {{
       node.description = {description}
       media.name       = {description}
-      audio.channels   = 2
-      audio.position   = [ FL FR ]
       filter.graph = {{
         nodes = [
 {nodes}
@@ -339,12 +351,16 @@ context.modules = [
         outputs = [ {outputs} ]
       }}
       capture.props = {{
-        node.name   = "{SINK_NODE}"
-        media.class = "Audio/Sink"{capture_extra}
+        node.name      = "{SINK_NODE}"
+        media.class    = "Audio/Sink"
+        audio.channels = 2
+        audio.position = [ FL FR ]{capture_extra}
       }}
       playback.props = {{
-        node.name    = "{OUT_NODE}"
-        node.passive = true{playback_extra}
+        node.name      = "{OUT_NODE}"
+        node.passive   = true
+        audio.channels = 2
+        audio.position = [ FL FR ]{playback_extra}
       }}
     }}
   }}
@@ -712,7 +728,7 @@ mod tests {
         );
         assert!(conf.contains("name = xfL label = mixer"), "{conf}");
         assert!(conf.contains("name = xfR label = mixer"), "{conf}");
-        assert!(conf.contains("name = balL label = gain"), "{conf}");
+        assert!(conf.contains("name = balL label = bq_highshelf"), "{conf}");
         assert!(conf.contains("name = monoMix label = mixer"), "{conf}");
         assert!(
             conf.contains("inputs  = [ \"eqL_preamp:In\" \"eqR_preamp:In\" ]"),
