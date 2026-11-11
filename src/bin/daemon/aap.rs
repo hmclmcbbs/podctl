@@ -28,11 +28,15 @@ const HANDSHAKE: &[u8] = &[
 ];
 
 /// Set feature flags — required on Pro 2 to receive battery / conv-awareness
-/// notifications. Exact bytes from LibrePods Linux source (airpods_packets.h:
-/// SET_SPECIFIC_FEATURES). The `0xD7` mask (not `0xFF`) is what actually
-/// enables battery notifications on the Pro 2.
+/// notifications. Byte-for-byte the iOS value (`0xFF`); `0xD7`, which this
+/// used to send, is what the LibrePods Linux source carried and it leaves
+/// some firmware features locked. Battery, ear detection and the settings
+/// notifications all still arrive with `0xFF`.
 pub const SET_FEATURES_PRO2: &[u8] = &[
-    0x04, 0x00, 0x04, 0x00, 0x4D, 0x00, 0xD7, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // 0xFF mirrors what iOS sends. 0xD7 (what this used to send) leaves
+    // firmware features locked, which is a candidate reason the stem volume
+    // swipe does nothing on Linux.
+    0x04, 0x00, 0x04, 0x00, 0x4D, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
 /// Subscribe to the full notification stream. Five payload bytes (not four
