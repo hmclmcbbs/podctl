@@ -114,19 +114,19 @@ impl TrayState {
 
     pub fn tooltip(&self) -> (String, String) {
         if !self.daemon_up {
-            return ("podctl".into(), "podctld is not running".into());
+            return ("podctl".into(), podctl::zh::DAEMON_DOWN.into());
         }
         let mut lines = Vec::with_capacity(2);
         lines.extend(self.levels());
         if self.connected {
             lines.push(match self.settings.mode {
-                Some(m) => format!("{} · Connected", mode_label(m)),
-                None => "Connected".into(),
+                Some(m) => format!("{} · {}", mode_label(m), podctl::zh::CONNECTED),
+                None => podctl::zh::CONNECTED.into(),
             });
         } else {
             // Levels without a link come from the case announcing
             // itself — the buds are lying in it, not gone.
-            lines.push("Not connected".into());
+            lines.push(podctl::zh::NOT_CONNECTED.into());
         }
         (self.title(), lines.join("\n"))
     }

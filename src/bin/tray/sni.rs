@@ -53,7 +53,7 @@ impl Item {
     async fn toggle_mode(&self) {
         let s = self.state.read().await;
         if let Some(mode) = toggled(s.settings.mode, &s.capabilities) {
-            ipc::dispatch("Changing the mode", Request::SetMode { mode });
+            ipc::dispatch("切换收听模式", Request::SetMode { mode });
         }
     }
 }
@@ -68,13 +68,13 @@ impl Item {
     async fn activate(&self, _x: i32, _y: i32) {
         match self.left_click {
             LeftClick::Menu => {}
-            LeftClick::Popup => ipc::dispatch("Opening the bubble", Request::ShowPopup),
+            LeftClick::Popup => ipc::dispatch("打开气泡", Request::ShowPopup),
             LeftClick::ToggleAncTr => self.toggle_mode().await,
             LeftClick::ModeCycle => {
                 let s = self.state.read().await;
                 if s.capabilities.has_anc || s.capabilities.has_transparency {
                     let mode = cycle_mode(s.settings.mode.unwrap_or(Mode::Off), &s.capabilities);
-                    ipc::dispatch("Changing the mode", Request::SetMode { mode });
+                    ipc::dispatch("切换收听模式", Request::SetMode { mode });
                 }
             }
         }
@@ -129,7 +129,7 @@ impl Item {
         // the daemon answers, and each one should move on from the
         // last rather than from the same stale value.
         s.audio.volume_percent = Some(next);
-        ipc::dispatch("Changing the volume", Request::SetVolume { percent: next });
+        ipc::dispatch("调节音量", Request::SetVolume { percent: next });
     }
 
     #[zbus(property)]

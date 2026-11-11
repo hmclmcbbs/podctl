@@ -72,14 +72,15 @@ fn json_is_one_line_unless_asked_otherwise() {
 /// same message a person would see, and the hint with it.
 #[test]
 fn errors_are_envelopes_too() {
-    let out = podctl(&["stauts", "--json"]);
+    // "stats" is a real command now; use a typo that only fits "status".
+    let out = podctl(&["statuss", "--json"]);
     assert_eq!(out.status.code(), Some(64));
     assert!(out.stderr.is_empty(), "stderr should stay empty for --json");
     let v: serde_json::Value =
         serde_json::from_slice(&out.stdout).expect("error envelope on stdout");
     assert_eq!(v["ok"], false);
     assert_eq!(v["kind"], "err");
-    assert_eq!(v["data"]["message"], "unknown command 'stauts'");
+    assert_eq!(v["data"]["message"], "unknown command 'statuss'");
     assert!(
         v["data"]["hint"]
             .as_str()
