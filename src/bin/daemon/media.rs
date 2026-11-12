@@ -205,6 +205,20 @@ impl<H: Host> Media<H> {
         // touches the player list — a bud coming back out, the ducking
         // on speech — waits behind this lock, so let go of it first.
         drop(inner);
+        // Back in the ear the buds renegotiate A2DP, and that renegotiation is
+        // most of the wait before sound returns. Re-assert the profile the way
+        // airpods-tui does, instead of waiting for WirePlumber to get to it.
+        let profile_addr = addr.clone();
+        let _ = tokio::task::spawn_blocking(move || {
+            let state = podctl::audio::snapshot(&profile_addr);
+            if state.profile != Some(podctl::Profile::HighQuality)
+                && let Some(card) = podctl::audio::card_for(&profile_addr)
+            {
+                debug!("re-asserting the high-quality profile before resuming");
+                let _ = podctl::audio::set_profile(&card, podctl::Profile::HighQuality);
+            }
+        })
+        .await;
         if !wait_for_airpods_output(&self.host, &addr).await {
             warn!("AirPods sink never became the default — not resuming");
             return;
