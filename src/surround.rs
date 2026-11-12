@@ -33,8 +33,10 @@ fn log_path() -> PathBuf {
     runtime_dir().join("surround-chain.log")
 }
 
+/// Under `state_dir` (not `state_home`): that is the directory the tray unit
+/// is allowed to write, and the CLI reads the same path.
 fn state_path() -> PathBuf {
-    crate::xdg::state_home().join("surround.json")
+    crate::xdg::state_dir().join("surround.json")
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, Default)]
@@ -300,11 +302,16 @@ pub fn enable() -> Result<String, String> {
         ));
     }
 
-    save_state(&State {
+    if let Err(e) = save_state(&State {
         pid,
         previous_default: previous_default.clone(),
-    })
-    .map_err(|e| format!("state: {e}"))?;
+    }) {
+        // Losing the bookkeeping must not leave the chain running but the
+        // default sink pointed nowhere; warn and carry on.
+        eprintln!(
+            "podctl: surround: state: {e} (the chain is up; 'off' may not restore the default)"
+        );
+    }
 
     let _ = Command::new("pactl")
         .args(["set-default-sink", SINK_NAME])

@@ -17,6 +17,10 @@ Environment=RUST_LOG=info
 SyslogIdentifier=podctl-tray
 # The tray writes its icons here for the panel to read.
 RuntimeDirectory=podctl-tray
+# ... and it must write the same places the CLI does: the config (EQ/effects
+# toggles), the state dir (surround state) and the runtime chain config.
+# Without these the sandbox below turns every toggle into a silent failure.
+ReadWritePaths=%h/.config/podctl %h/.local/state/podctl -%t/podctl
 
 NoNewPrivileges=true
 PrivateTmp=true

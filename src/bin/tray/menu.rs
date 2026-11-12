@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::sync::Notify;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 use zbus::object_server::SignalEmitter;
 use zbus::{Array, Dict, OwnedVariant, Structure, Variant};
 
@@ -354,7 +354,7 @@ impl Menu {
             }
             SURROUND => {
                 tokio::spawn(async move {
-                    let _ = tokio::task::spawn_blocking(|| {
+                    let result = tokio::task::spawn_blocking(|| {
                         if podctl::surround::is_running() {
                             podctl::surround::disable()
                         } else {
@@ -362,6 +362,11 @@ impl Menu {
                         }
                     })
                     .await;
+                    match result {
+                        Ok(Ok(msg)) => info!("surround: {msg}"),
+                        Ok(Err(e)) => warn!("surround: {e}"),
+                        Err(e) => warn!("surround task: {e}"),
+                    }
                 });
             }
             _ if BALANCE_STEPS.iter().any(|(i, _)| *i == id) => {
