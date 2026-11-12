@@ -29,9 +29,17 @@ fn bluez_prefix(kind: &str, addr: &str) -> String {
 /// The sink of the device at `addr`, or `None` when it has none — it is
 /// disconnected, or its card sits in the `off` profile.
 pub fn sink_for(addr: &str) -> Option<SinkInfo> {
-    let default = default_sink_name().ok();
-    let out = pactl(&["list", "sinks", "short"]).ok()?;
+    let (out, default) = short_sinks(true)?;
     pick_sink(&out, addr, default.as_deref())
+}
+
+/// `pactl list sinks short`, plus (optionally) the configured default sink.
+/// Every lookup below goes through this so one operation never pays for the
+/// same listing twice.
+fn short_sinks(with_default: bool) -> Option<(String, Option<String>)> {
+    let out = pactl(&["list", "sinks", "short"]).ok()?;
+    let default = with_default.then(|| default_sink_name().ok()).flatten();
+    Some((out, default))
 }
 
 /// The EQ chain's capture sink (see `eq::pipewire`), which is what streams
@@ -52,8 +60,7 @@ pub fn volume_percent(name: &str) -> Option<u8> {
 
 /// A sink by its node name.
 pub fn sink_by_name(name: &str) -> Option<SinkInfo> {
-    let out = pactl(&["list", "sinks", "short"]).ok()?;
-    let default = default_sink_name().ok();
+    let (out, default) = short_sinks(true)?;
     out.lines().find_map(|line| {
         let mut cols = line.split('\t');
         let id = cols.next()?.parse::<u32>().ok()?;
@@ -76,8 +83,11 @@ pub fn has_sink(name: &str) -> bool {
 /// replacement can run beside the old one; the default one wins, otherwise
 /// the newest generation does.
 pub fn chain_sink(addr: &str) -> Option<SinkInfo> {
-    let out = pactl(&["list", "sinks", "short"]).ok()?;
-    let default = default_sink_name().ok();
+    let (out, default) = short_sinks(true)?;
+    parse_chain_sink(&out, default.as_deref(), addr)
+}
+
+fn parse_chain_sink(out: &str, default: Option<&str>, addr: &str) -> Option<SinkInfo> {
     let mut best: Option<(u32, SinkInfo)> = None;
     for line in out.lines() {
         let mut cols = line.split('\t');
@@ -95,7 +105,7 @@ pub fn chain_sink(addr: &str) -> Option<SinkInfo> {
             .and_then(|rest| rest.strip_prefix('.'))
             .and_then(|rest| rest.parse::<u32>().ok())
             .unwrap_or(0);
-        let is_default = default.as_deref() == Some(name);
+        let is_default = default == Some(name);
         let info = SinkInfo {
             name: name.to_string(),
             address: addr.to_string(),
@@ -125,11 +135,12 @@ pub fn chain_sink_name() -> Option<String> {
 /// either can be the one the user is hearing through. A suspended sink drops
 /// the change, so this is best-effort per sink.
 pub fn set_volume_pair(addr: &str, percent: u8) -> anyhow::Result<()> {
+    let (buds, chain) = both_sinks(addr);
     let mut first = None;
-    if let Some(sink) = sink_for(addr) {
+    if let Some(sink) = buds {
         first = Some(set_volume(&sink, percent));
     }
-    if let Some(chain) = chain_sink(addr) {
+    if let Some(chain) = chain {
         // The filter-chain sink takes the first volume it is given and
         // ignores later ones, so keep it at the requested level: never park
         // it at 100% or switching presets would jump the loudness.
@@ -138,13 +149,25 @@ pub fn set_volume_pair(addr: &str, percent: u8) -> anyhow::Result<()> {
     first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))
 }
 
+/// The buds' sink and the EQ chain sink from a single `pactl` listing: the
+/// pair is set together often enough that two listings would be waste.
+fn both_sinks(addr: &str) -> (Option<SinkInfo>, Option<SinkInfo>) {
+    let Some((out, _)) = short_sinks(false) else {
+        return (None, None);
+    };
+    let buds = pick_sink(&out, addr, None);
+    let chain = parse_chain_sink(&out, None, addr);
+    (buds, chain)
+}
+
 /// Mute both sinks; see `set_volume_pair`.
 pub fn set_mute_pair(addr: &str, muted: bool) -> anyhow::Result<()> {
+    let (buds, chain) = both_sinks(addr);
     let mut first = None;
-    if let Some(sink) = sink_for(addr) {
+    if let Some(sink) = buds {
         first = Some(set_muted(&sink, muted));
     }
-    if let Some(chain) = chain_sink(addr) {
+    if let Some(chain) = chain {
         let _ = set_muted(&chain, muted);
     }
     first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))

@@ -120,18 +120,68 @@ pub fn path() -> PathBuf {
 
 /// Read fresh every time it is needed: the file is small, and a change
 /// then takes effect without restarting the daemon.
+/// One parsed config, keyed by what the files looked like when it was read.
+/// `load()` is called on every daemon tick and several times per CLI command;
+/// re-reading and re-parsing two files each time is pure waste.
+struct Cached {
+    base: Stamp,
+    device: Option<(PathBuf, Stamp)>,
+    cfg: Config,
+}
+
+type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
+
+static CACHE: std::sync::Mutex<Option<Cached>> = std::sync::Mutex::new(None);
+
+fn stamp(p: &std::path::Path) -> Stamp {
+    std::fs::metadata(p)
+        .ok()
+        .map(|m| (m.modified().ok(), m.len()))
+}
+
 pub fn load() -> Config {
+    let base_path = path();
+    let mac = active_mac();
+    let device_path = mac.as_ref().map(|m| device_path(m));
+    let base = stamp(&base_path);
+    let device = device_path.as_ref().map(|p| (p.clone(), stamp(p)));
+
+    {
+        let guard = CACHE.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(cached) = &*guard
+            && cached.base == base
+            && cached.device == device
+        {
+            return cached.cfg.clone();
+        }
+    }
+
     let mut cfg = Config::default();
-    if let Ok(text) = std::fs::read_to_string(path()) {
+    if let Ok(text) = std::fs::read_to_string(&base_path) {
         apply_text(&mut cfg, &text);
     }
     // A per-device file overrides the base for the last connected pair.
-    if let Some(mac) = active_mac()
-        && let Ok(text) = std::fs::read_to_string(device_path(&mac))
+    if let Some((p, _)) = &device
+        && let Ok(text) = std::fs::read_to_string(p)
     {
         apply_text(&mut cfg, &text);
     }
+
+    if let Ok(mut guard) = CACHE.lock() {
+        *guard = Some(Cached {
+            base,
+            device,
+            cfg: cfg.clone(),
+        });
+    }
     cfg
+}
+
+/// Forget the cached parse; callers that write the file use this.
+fn invalidate_cache() {
+    if let Ok(mut guard) = CACHE.lock() {
+        *guard = None;
+    }
 }
 
 fn active_path() -> PathBuf {
@@ -348,6 +398,8 @@ fn set(key: &str, value: &str) -> std::io::Result<()> {
     for line in lines {
         writeln!(f, "{line}")?;
     }
+    drop(f);
+    invalidate_cache();
     Ok(())
 }
 
