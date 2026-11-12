@@ -65,13 +65,53 @@ pub fn has_sink(name: &str) -> bool {
     sink_by_name(name).is_some()
 }
 
-/// The EQ chain's own sink, when the chain is running. Streams play into it
-/// and it feeds the buds, so a volume change has to reach both.
+/// The EQ chain's current sink. Chains are named `<prefix>.<generation>` so a
+/// replacement can run beside the old one; the default one wins, otherwise
+/// the newest generation does.
 pub fn chain_sink(addr: &str) -> Option<SinkInfo> {
-    sink_by_name(EQ_CHAIN_SINK).map(|mut s| {
-        s.address = addr.to_string();
-        s
-    })
+    let out = pactl(&["list", "sinks", "short"]).ok()?;
+    let default = default_sink_name().ok();
+    let mut best: Option<(u32, SinkInfo)> = None;
+    for line in out.lines() {
+        let mut cols = line.split('\t');
+        let Some(id) = cols.next().and_then(|c| c.parse::<u32>().ok()) else {
+            continue;
+        };
+        let Some(name) = cols.next() else {
+            continue;
+        };
+        if !name.starts_with(EQ_CHAIN_SINK) {
+            continue;
+        }
+        let generation = name
+            .strip_prefix(EQ_CHAIN_SINK)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .and_then(|rest| rest.parse::<u32>().ok())
+            .unwrap_or(0);
+        let is_default = default.as_deref() == Some(name);
+        let info = SinkInfo {
+            name: name.to_string(),
+            address: addr.to_string(),
+            id,
+            is_default,
+        };
+        let better = match &best {
+            None => true,
+            Some((best_gen, existing)) => {
+                (is_default && !existing.is_default)
+                    || (is_default == existing.is_default && generation > *best_gen)
+            }
+        };
+        if better {
+            best = Some((generation, info));
+        }
+    }
+    best.map(|(_, info)| info)
+}
+
+/// The current chain sink's node name, for anything that has to point at it.
+pub fn chain_sink_name() -> Option<String> {
+    chain_sink("").map(|s| s.name)
 }
 
 /// Set the volume on the buds' sink *and* on the EQ chain sink, because

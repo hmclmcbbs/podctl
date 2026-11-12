@@ -17,6 +17,7 @@ use super::Address;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
@@ -28,8 +29,12 @@ use super::{StatusSink, run_cmd};
 /// The surround chain's sink (see `crate::surround`).
 const SURROUND_SINK: &str = "podctl_surround";
 
-pub const SINK_NODE: &str = "airpods_eq_sink";
-const OUT_NODE: &str = "airpods_eq_output";
+/// Every chain generation gets its own node names (`<prefix>.<n>`) so a new
+/// chain can be brought up before the old one is torn down: streams are then
+/// moved across, and players never see their sink disappear (mpv pauses when
+/// it does). Prefix, not a fixed name, is what the rest of podctl looks for.
+pub const SINK_PREFIX: &str = "airpods_eq_sink";
+pub const OUT_PREFIX: &str = "airpods_eq_output";
 
 /// Probe for a usable PipeWire. Returns `Some(smart_filters_supported)`.
 pub async fn detect() -> Option<bool> {
@@ -100,7 +105,13 @@ pub enum Routing<'a> {
 }
 
 /// Build a standalone PipeWire client config that hosts the filter chain.
-pub fn generate_config(preset: &EqPreset, effects: &super::Effects, routing: &Routing) -> String {
+pub fn generate_config(
+    preset: &EqPreset,
+    effects: &super::Effects,
+    routing: &Routing,
+    sink_node: &str,
+    out_node: &str,
+) -> String {
     let description = spa_str(&format!("AirPods EQ ({})", preset.name));
     let (capture_extra, playback_extra) = match routing {
         Routing::Smart { address } => (
@@ -194,11 +205,11 @@ context.modules = [
         ]
       }}
       capture.props = {{
-        node.name   = "{SINK_NODE}"
+        node.name   = "{sink_node}"
         media.class = "Audio/Sink"{capture_extra}
       }}
       playback.props = {{
-        node.name    = "{OUT_NODE}"
+        node.name    = "{out_node}"
         node.passive = true{playback_extra}
       }}
     }}
@@ -208,6 +219,8 @@ context.modules = [
             id = preset.id,
             nodes = lines.join("\n"),
             links = links.join("\n"),
+            sink_node = sink_node,
+            out_node = out_node,
         );
     }
 
@@ -354,13 +367,13 @@ context.modules = [
         outputs = [ {outputs} ]
       }}
       capture.props = {{
-        node.name      = "{SINK_NODE}"
+        node.name      = "{sink_node}"
         media.class    = "Audio/Sink"
         audio.channels = 2
         audio.position = [ FL FR ]{capture_extra}
       }}
       playback.props = {{
-        node.name      = "{OUT_NODE}"
+        node.name      = "{out_node}"
         node.passive   = true
         audio.channels = 2
         audio.position = [ FL FR ]{playback_extra}
@@ -372,6 +385,8 @@ context.modules = [
         id = preset.id,
         nodes = nodes.join("\n"),
         links = links.join("\n"),
+        sink_node = sink_node,
+        out_node = out_node,
         inputs = inputs
             .iter()
             .map(|i| format!("\"{i}\""))
@@ -451,7 +466,10 @@ pub async fn cleanup_stale() {
     }
     let _ = tokio::fs::remove_file(pid_path()).await;
     if run_cmd("pw-cli", &["info", "0"]).await.is_ok()
-        && get_configured_default().await.as_deref() == Some(SINK_NODE)
+        && get_configured_default()
+            .await
+            .as_deref()
+            .is_some_and(|d| d.starts_with(SINK_PREFIX))
     {
         info!("clearing a default sink that still points at the EQ from a previous run");
         set_configured_default(None).await;
@@ -537,22 +555,22 @@ pub struct Restore {
 
 impl Restore {
     /// Point the default output at the EQ, remembering the current one.
-    async fn redirect_default(&mut self) {
+    async fn redirect_default(&mut self, sink: &str) {
         if self.previous_default.is_none() {
             // Never remember ourselves as "previous" (e.g. after a crash).
             let prev = get_configured_default()
                 .await
-                .filter(|d| d != SINK_NODE && d != SURROUND_SINK);
+                .filter(|d| !d.starts_with(SINK_PREFIX) && d != SURROUND_SINK);
             self.previous_default = Some(prev);
         }
         // With the surround chain in front of us, streams belong on its sink;
         // the EQ chain then sits between it and the buds.
         let want = if crate::audio::has_sink(SURROUND_SINK) {
-            SURROUND_SINK
+            SURROUND_SINK.to_string()
         } else {
-            SINK_NODE
+            sink.to_string()
         };
-        set_configured_default(Some(want)).await;
+        set_configured_default(Some(&want)).await;
     }
 
     pub async fn run(self) {
@@ -560,11 +578,50 @@ impl Restore {
         if let Some(prev) = self.previous_default {
             // Only restore if we're still the default — the user may have
             // picked something else in the meantime.
-            let ours = |d: Option<&str>| matches!(d, Some(SINK_NODE) | Some(SURROUND_SINK));
+            let ours = |d: Option<&str>| {
+                d.is_some_and(|n| n.starts_with(SINK_PREFIX) || n == SURROUND_SINK)
+            };
             if ours(get_configured_default().await.as_deref()) {
                 debug!("restoring default sink to {prev:?}");
                 set_configured_default(prev.as_deref()).await;
             }
+        }
+    }
+}
+
+/// Move every stream playing into `from` onto `to`.
+async fn move_sink_inputs(from: &str, to: &str) {
+    let Some(from_id) = crate::audio::sink_by_name(from).map(|s| s.id) else {
+        return;
+    };
+    let Ok(out) = tokio::process::Command::new("pactl")
+        .args(["list", "sink-inputs"])
+        .output()
+        .await
+    else {
+        return;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut index: Option<&str> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("Sink Input #") {
+            index = Some(rest);
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("Sink: ") else {
+            continue;
+        };
+        let Ok(sink_id) = rest.trim().parse::<u32>() else {
+            continue;
+        };
+        if sink_id == from_id
+            && let Some(id) = index
+        {
+            let _ = tokio::process::Command::new("pactl")
+                .args(["move-sink-input", id, to])
+                .status()
+                .await;
         }
     }
 }
@@ -578,6 +635,7 @@ pub async fn supervise(
     effects: super::Effects,
     status: StatusSink,
     restore: Arc<Mutex<Restore>>,
+    generation: Arc<AtomicU32>,
 ) {
     const MAX_BACKOFF: Duration = Duration::from_secs(30);
     let mut backoff = Duration::from_secs(1);
@@ -594,6 +652,12 @@ pub async fn supervise(
             }
         };
 
+        // One generation per attempt, so a replacement chain can exist next
+        // to the running one while the streams are moved across.
+        let generation_no = generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let sink_name = format!("{SINK_PREFIX}.{generation_no}");
+        let out_name = format!("{OUT_PREFIX}.{generation_no}");
+        let previous_default = get_configured_default().await;
         let routing = if smart {
             Routing::Smart {
                 address: address.clone(),
@@ -603,7 +667,7 @@ pub async fn supervise(
         };
         let last_line = Arc::new(std::sync::Mutex::new(String::new()));
         let mut child = match spawn(
-            &generate_config(&preset, &effects, &routing),
+            &generate_config(&preset, &effects, &routing, &sink_name, &out_name),
             last_line.clone(),
         )
         .await
@@ -625,12 +689,21 @@ pub async fn supervise(
         if !smart {
             // Give the node a moment to register before pointing the default at it.
             tokio::time::sleep(Duration::from_millis(300)).await;
-            restore.lock().await.redirect_default().await;
+            // Seamless handover: streams still play into the previous
+            // chain's sink. Move them to this one first — a stream whose
+            // sink vanishes makes mpv pause, and moving is lossless.
+            if let Some(prev) = previous_default.as_deref()
+                && prev != sink_name
+                && prev.starts_with(SINK_PREFIX)
+            {
+                move_sink_inputs(prev, &sink_name).await;
+            }
+            restore.lock().await.redirect_default(&sink_name).await;
             // The filter-chain sink accepts only the first volume it is
             // given and starts at 100%, which would make every preset
             // switch jump to full loudness. Start it at the level the buds
             // are already at instead.
-            if let Some(chain) = crate::audio::chain_sink(&address) {
+            if let Some(chain) = crate::audio::sink_by_name(&sink_name) {
                 let level = crate::audio::sink_for(&address)
                     .and_then(|buds| crate::audio::volume_percent(&buds.name))
                     .unwrap_or(100);
@@ -648,7 +721,7 @@ pub async fn supervise(
             // still own its sink.
             if !smart
                 && started.elapsed() > Duration::from_secs(5)
-                && crate::audio::chain_sink(&address).is_none()
+                && !crate::audio::has_sink(&sink_name)
             {
                 break None;
             }
@@ -758,6 +831,8 @@ mod tests {
             &Routing::Target {
                 node_name: "bluez_output.AA_BB.1",
             },
+            "airpods_eq_sink.1",
+            "airpods_eq_output.1",
         );
         assert!(conf.contains("name = xfL label = mixer"), "{conf}");
         assert!(conf.contains("name = xfR label = mixer"), "{conf}");
@@ -781,6 +856,8 @@ mod tests {
             &preset(),
             &Default::default(),
             &Routing::Smart { address: addr },
+            "airpods_eq_sink.1",
+            "airpods_eq_output.1",
         );
         assert!(conf.contains("filter.smart = true"));
         assert!(conf.contains("api.bluez5.address = \"AA:BB:CC:DD:EE:FF\""));
@@ -799,6 +876,8 @@ mod tests {
             &Routing::Target {
                 node_name: "bluez_output.AA_BB.1",
             },
+            "airpods_eq_sink.1",
+            "airpods_eq_output.1",
         );
         assert!(conf.contains("target.object = \"bluez_output.AA_BB.1\""));
         assert!(conf.contains("node.dont-fallback = true"));
@@ -819,12 +898,14 @@ mod tests {
             &preset(),
             &Default::default(),
             &Routing::Target { node_name: &sink },
+            "airpods_eq_sink.1",
+            "airpods_eq_output.1",
         );
         let mut child = spawn(&conf, Default::default()).await.unwrap();
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let links = run_cmd("pw-link", &["-l"]).await.unwrap();
         child.kill().await.unwrap();
-        assert!(links.contains(&format!("{OUT_NODE}:output_FL")), "{links}");
+        assert!(links.contains("airpods_eq_output.1:output_FL"), "{links}");
         assert!(links.contains(&format!("{sink}:playback_FL")), "{links}");
     }
 }

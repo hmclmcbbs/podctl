@@ -197,6 +197,7 @@ async fn run(
     effects: Effects,
     status: StatusSink,
     restore: Restore,
+    generation: std::sync::Arc<std::sync::atomic::AtomicU32>,
 ) {
     let backend = loop {
         match detect(choice).await {
@@ -223,6 +224,7 @@ async fn run(
                 effects,
                 status,
                 restore.pipewire,
+                generation,
             )
             .await
         }
@@ -242,6 +244,12 @@ pub struct EqManager {
     preset: Option<EqPreset>,
     effects: Effects,
     device: Option<Address>,
+    /// One per chain start: each generation gets its own node names so a
+    /// replacement can run beside the old chain during the handover.
+    generation: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    /// Shared across generations so the default sink the user had before any
+    /// chain existed is remembered until EQ is actually turned off.
+    restore: Restore,
     task: Option<(JoinHandle<()>, Restore)>,
 }
 
@@ -262,6 +270,8 @@ impl EqManager {
             preset: None,
             effects,
             device: None,
+            generation: std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0)),
+            restore: Restore::default(),
             task: None,
         };
         mgr.status.backend(detect(choice).await);
@@ -306,13 +316,18 @@ impl EqManager {
     }
 
     async fn restart(&mut self) {
-        self.stop_task().await;
+        // The old chain keeps running until the replacement has moved the
+        // streams across: yanking the sink out from under a player makes it
+        // pause (mpv does), moving a stream does not.
+        let previous = self.task.take();
         let (Some(preset), Some(address)) = (self.preset.clone(), self.device.clone()) else {
+            retire(previous).await;
             self.publish_idle();
             return;
         };
         if preset.is_flat() && self.effects.is_empty() {
             info!("EQ preset '{}' is flat; no filter needed", preset.id);
+            retire(previous).await;
             self.status.active();
             return;
         }
@@ -325,7 +340,7 @@ impl EqManager {
                 preset.preamp - peak
             );
         }
-        let restore = Restore::default();
+        let restore = self.restore.clone();
         let handle = tokio::spawn(run(
             preset,
             address,
@@ -333,23 +348,37 @@ impl EqManager {
             self.effects,
             self.status.clone(),
             restore.clone(),
+            std::sync::Arc::clone(&self.generation),
         ));
         self.task = Some((handle, restore));
+        retire(previous).await;
     }
 
     async fn stop_task(&mut self) {
-        let Some((handle, restore)) = self.task.take() else {
-            return;
-        };
-        handle.abort();
-        let _ = handle.await;
-        restore.run().await;
+        if let Some((handle, _)) = self.task.take() {
+            handle.abort();
+            let _ = handle.await;
+        }
+        self.restore.run().await;
     }
 
     /// Stop everything and undo routing changes (daemon shutdown).
     pub async fn shutdown(&mut self) {
         self.stop_task().await;
     }
+}
+
+/// Let a replaced chain finish the handover before its process goes away.
+/// Its routing bookkeeping is not run: the replacement already owns the
+/// default sink.
+async fn retire(previous: Option<(JoinHandle<()>, Restore)>) {
+    let Some((handle, _)) = previous else {
+        return;
+    };
+    // The new chain moves the streams ~300ms after it starts; give it room.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    handle.abort();
+    let _ = handle.await;
 }
 
 fn unsupported_reason(choice: EqBackendChoice) -> String {

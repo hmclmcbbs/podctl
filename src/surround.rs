@@ -14,8 +14,6 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 const SINK_NAME: &str = "podctl_surround";
-/// The EQ chain's capture sink, when the chain runs.
-const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
 const OUT_NAME: &str = "podctl_surround_out";
 
 /// Where the runtime chain config and the state file live.
@@ -242,8 +240,8 @@ pub fn enable() -> Result<String, String> {
     })?;
     // Sit in front of the EQ chain when it is running, so HRTF and EQ
     // compose: streams -> this sink -> EQ chain sink -> buds.
-    let target = if crate::audio::has_sink(EQ_CHAIN_SINK) {
-        EQ_CHAIN_SINK.to_string()
+    let target = if let Some(chain) = crate::audio::chain_sink_name() {
+        chain
     } else {
         airpods_sink().ok_or_else(|| {
             "no AirPods sink found — connect them first (podctl connect)".to_string()
