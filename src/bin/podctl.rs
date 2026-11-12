@@ -759,13 +759,15 @@ fn parse_press_side(raw: Option<&str>) -> Result<PressSide, CliError> {
 /// A stop by name, or a number as before, rounded to the stop the buds
 /// would round it to so the state says what they hold.
 fn parse_auto_anc(rest: &[String], verb: &str) -> Result<u8, CliError> {
-    use podctl::aap::wire::{AUTO_ANC_STOPS, auto_anc_stop};
+    use podctl::aap::wire::AUTO_ANC_STOPS;
     let raw = require_arg(rest, verb)?;
     if let Some((_, level)) = AUTO_ANC_STOPS.iter().find(|(name, _)| *name == raw) {
         return Ok(*level);
     }
+    // The slider is continuous: send what was asked for instead of snapping
+    // to the buds' three named stops.
     match raw.parse::<u8>() {
-        Ok(v) if v <= 100 => Ok(auto_anc_stop(v)),
+        Ok(v) if v <= 100 => Ok(v),
         _ => Err(bad_value(verb, 0, raw)),
     }
 }
@@ -1900,17 +1902,19 @@ mod tests {
     }
 
     #[test]
-    fn auto_anc_takes_names_and_rounds_numbers() {
+    fn auto_anc_takes_names_or_any_number() {
         let parse = |a: &str| super::parse_auto_anc(&[a.to_string()], "auto-anc").ok();
         assert_eq!(parse("less-noise"), Some(100));
         assert_eq!(parse("default"), Some(50));
         assert_eq!(parse("more-noise"), Some(0));
-        assert_eq!(parse("10"), Some(0));
-        assert_eq!(parse("25"), Some(50));
-        assert_eq!(parse("74"), Some(50));
-        assert_eq!(parse("75"), Some(100));
+        // The slider is continuous: numbers are not snapped to the three
+        // named stops any more.
+        assert_eq!(parse("10"), Some(10));
+        assert_eq!(parse("37"), Some(37));
+        assert_eq!(parse("75"), Some(75));
         assert_eq!(parse("101"), None);
         assert_eq!(parse("more"), None);
+        // The words only describe which stop a level rounds to.
         assert_eq!(podctl::aap::wire::auto_anc_name(100), "less-noise");
         assert_eq!(podctl::aap::wire::auto_anc_name(0), "more-noise");
     }

@@ -206,11 +206,13 @@ context.modules = [
       }}
       capture.props = {{
         node.name   = "{sink_node}"
-        media.class = "Audio/Sink"{capture_extra}
+        media.class = "Audio/Sink"
+        node.suspend-on-idle = false{capture_extra}
       }}
       playback.props = {{
         node.name    = "{out_node}"
-        node.passive = true{playback_extra}
+        node.passive = true
+        node.suspend-on-idle = false{playback_extra}
       }}
     }}
   }}
@@ -370,13 +372,15 @@ context.modules = [
         node.name      = "{sink_node}"
         media.class    = "Audio/Sink"
         audio.channels = 2
-        audio.position = [ FL FR ]{capture_extra}
+        audio.position = [ FL FR ]
+        node.suspend-on-idle = false{capture_extra}
       }}
       playback.props = {{
         node.name      = "{out_node}"
         node.passive   = true
         audio.channels = 2
-        audio.position = [ FL FR ]{playback_extra}
+        audio.position = [ FL FR ]
+        node.suspend-on-idle = false{playback_extra}
       }}
     }}
   }}

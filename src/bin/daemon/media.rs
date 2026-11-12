@@ -33,8 +33,11 @@ const SINK_WAIT: Duration = Duration::from_secs(15);
 /// Right after a pause the buds have to stay in longer before the music
 /// comes back; later on, putting one back in is taken at its word.
 const RESUME_SETTLE_EARLY: Duration = Duration::from_secs(2);
-const RESUME_SETTLE: Duration = Duration::from_millis(500);
-const FLICKER_AFTER_PAUSE: Duration = Duration::from_secs(3);
+const RESUME_SETTLE: Duration = Duration::from_millis(150);
+/// A bud that reports "in" again this soon after the pause is almost
+/// certainly still in hand (the Pro 2 sensor blips for well over a second).
+/// Past it, a genuine out-and-back should resume promptly.
+const FLICKER_AFTER_PAUSE: Duration = Duration::from_millis(1500);
 /// Proxies (browser integration, scrobblers) mirror another player's
 /// track, and some turn Pause/Play into a toggle — calling both would
 /// pause and unpause the same song. Only one player per track is touched,
