@@ -35,6 +35,10 @@ const MODE_ADAPT: i32 = 22;
 const MODE_TRANS: i32 = 23;
 const MODE_OFF: i32 = 24;
 const CONV: i32 = 25;
+/// The Adaptive Audio slider: the buds keep three stops.
+const AUTO_ANC: i32 = 27;
+const AUTO_ANC_STEPS: [(i32, u8, &str); 3] =
+    [(91, 100, "更少噪声"), (92, 50, "默认"), (93, 0, "更多噪声")];
 const SEP_NOISE: i32 = 26;
 const VOLUME: i32 = 30;
 const VOL_STEPS: [(i32, u8); 4] = [(31, 25), (32, 50), (33, 75), (34, 100)];
@@ -369,6 +373,17 @@ impl Menu {
                     }
                 });
             }
+            _ if AUTO_ANC_STEPS.iter().any(|(i, _, _)| *i == id) => {
+                let level = AUTO_ANC_STEPS
+                    .iter()
+                    .find(|(i, _, _)| *i == id)
+                    .map(|(_, level, _)| *level)
+                    .unwrap_or(50);
+                ipc::dispatch(
+                    "Changing the adaptive level",
+                    Request::SetAutoAncLevel { level },
+                );
+            }
             _ if BALANCE_STEPS.iter().any(|(i, _)| *i == id) => {
                 let value = BALANCE_STEPS
                     .iter()
@@ -638,6 +653,28 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
             )
             .shown(on && caps.has_conv_awareness),
         ),
+        submenu(
+            AUTO_ANC,
+            text(
+                &format!("自适应降噪：{}", auto_anc_label(s.settings.auto_anc_level)),
+                true,
+            )
+            .shown(on && mode == Some(Mode::Adaptive)),
+            AUTO_ANC_STEPS
+                .iter()
+                .map(|(id, level, label)| {
+                    node(
+                        *id,
+                        radio(
+                            label,
+                            podctl::aap::wire::auto_anc_stop(
+                                s.settings.auto_anc_level.unwrap_or(50),
+                            ) == *level,
+                        ),
+                    )
+                })
+                .collect(),
+        ),
         node(SEP_NOISE, separator()),
         submenu(
             VOLUME,
@@ -867,6 +904,15 @@ impl Shown for Props {
 /// One battery line. It is enabled although clicking it does nothing:
 /// a disabled line is greyed out, and this is the line people open the
 /// menu for.
+/// Chinese word for the buds' Adaptive stop.
+fn auto_anc_label(level: Option<u8>) -> &'static str {
+    let stop = podctl::aap::wire::auto_anc_stop(level.unwrap_or(50));
+    AUTO_ANC_STEPS
+        .iter()
+        .find(|(_, value, _)| *value == stop)
+        .map_or("默认", |(_, _, label)| label)
+}
+
 fn level(label: &str, pct: Option<u8>, charging: bool) -> Props {
     match pct {
         Some(p) if charging => text(&format!("{label}  {p}%  ⚡ {}", podctl::zh::CHARGING), true),

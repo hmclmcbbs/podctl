@@ -783,7 +783,12 @@ fn resume_settle(since_pause: Option<Duration>) -> Duration {
 }
 
 async fn airpods_are_output<H: Host>(host: &H, addr: &str) -> bool {
-    host.sink(addr).await.is_some_and(|s| s.is_default)
+    if host.sink(addr).await.is_some_and(|s| s.is_default) {
+        return true;
+    }
+    // With the EQ chain or the surround sink in front, the buds' sink is no
+    // longer the default, but the sound still ends up in the AirPods.
+    podctl::audio::default_sink_name().is_ok_and(|name| podctl::audio::is_chain_sink(&name))
 }
 
 async fn wait_for_airpods_output<H: Host>(host: &H, addr: &str) -> bool {

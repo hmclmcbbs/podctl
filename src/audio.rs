@@ -38,6 +38,13 @@ pub fn sink_for(addr: &str) -> Option<SinkInfo> {
 /// play into while the chain runs.
 const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
 
+/// Sinks podctl puts in front of the buds. While one of these is the default
+/// sink, what the user hears still comes out of the AirPods, so anything that
+/// asks "is the AirPods the output" has to say yes.
+pub fn is_chain_sink(name: &str) -> bool {
+    name.starts_with(EQ_CHAIN_SINK) || name == "podctl_surround"
+}
+
 /// The volume a sink is at, in percent.
 pub fn volume_percent(name: &str) -> Option<u8> {
     parse_sink_volume_percent(name)
