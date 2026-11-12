@@ -106,8 +106,122 @@ fn sink_exists(name: &str) -> bool {
 }
 
 fn define(sofa: &str) -> String {
+    // Bass management: below the crossover the ears cannot localise, and the
+    // measured HRIRs roll the low end off hard (-37 dB at 40 Hz vs a plain
+    // pass-through), which is what made the effect thin. Those frequencies
+    // take a low-passed path straight to both ears; everything above goes
+    // through the HRTF for direction.
+    const XOVER: f32 = 120.0;
+    // The HRIR convolution costs level (about -26 dB with the KEMAR set);
+    // this brings the chain back to roughly parity.
+    const GAIN: f32 = 9.0;
+    // Bass arrives at both ears, slightly under the HRTF sum so it sits in.
+    const BASS: f32 = 0.7;
+
+    let speakers: [(&str, f32, f32); 8] = [
+        ("FL", 30.0, 0.0),
+        ("FR", 330.0, 0.0),
+        ("FC", 0.0, 0.0),
+        ("LFE", 0.0, -30.0),
+        ("RL", 150.0, 0.0),
+        ("RR", 210.0, 0.0),
+        ("SL", 90.0, 0.0),
+        ("SR", 270.0, 0.0),
+    ];
+
+    let mut nodes: Vec<String> = Vec::new();
+    let mut links: Vec<String> = Vec::new();
+
+    // Front pair is fanned out so its low end can bypass the HRTF.
+    for spk in ["FL", "FR"] {
+        nodes.push(format!(
+            "                    {{ type = builtin label = copy name = c{spk} }}"
+        ));
+    }
+    for (spk, az, el) in speakers {
+        nodes.push(format!(
+            "                    {{ type = builtin label = bq_highpass name = hp{spk} control = {{ \"Freq\" = {XOVER} \"Q\" = 0.707 }} }}"
+        ));
+        nodes.push(format!(
+            "                    {{ type = sofa label = spatializer name = sp{spk} config = {{ filename = \"{sofa}\" normalize = true gain = {GAIN} }} control = {{ \"Azimuth\" = {az:.1} \"Elevation\" = {el:.1} \"Radius\" = 3.0 }} }}"
+        ));
+        if spk == "FL" || spk == "FR" {
+            links.push(format!(
+                "                    {{ output = \"c{spk}:Out\" input = \"hp{spk}:In\" }}"
+            ));
+        }
+        // The high-pass feeds the HRTF; without this link the spatializer
+        // has no input and the channel is silent (only bass would survive).
+        links.push(format!(
+            "                    {{ output = \"hp{spk}:Out\" input = \"sp{spk}:In\" }}"
+        ));
+    }
+    // Bass paths.
+    nodes.push(format!(
+        "                    {{ type = builtin label = bq_lowpass name = lpL control = {{ \"Freq\" = {XOVER} \"Q\" = 0.707 }} }}"
+    ));
+    nodes.push(format!(
+        "                    {{ type = builtin label = bq_lowpass name = lpR control = {{ \"Freq\" = {XOVER} \"Q\" = 0.707 }} }}"
+    ));
+    nodes.push(format!(
+        "                    {{ type = builtin label = mixer name = bass control = {{ \"Gain 1\" = {BASS} \"Gain 2\" = {BASS} }} }}"
+    ));
+    links.push("                    { output = \"cFL:Out\" input = \"lpL:In\" }".into());
+    links.push("                    { output = \"cFR:Out\" input = \"lpR:In\" }".into());
+    links.push("                    { output = \"lpL:Out\" input = \"bass:In 1\" }".into());
+    links.push("                    { output = \"lpR:Out\" input = \"bass:In 2\" }".into());
+
+    // Per-ear summing in two halves (the mixer takes at most eight inputs).
+    for (ear, suffix) in [("L", "Out L"), ("R", "Out R")] {
+        nodes.push(format!(
+            "                    {{ type = builtin label = mixer name = mix{ear}a control = {{ \"Gain 1\" = 1.0 \"Gain 2\" = 1.0 \"Gain 3\" = 1.0 \"Gain 4\" = 1.0 }} }}"
+        ));
+        nodes.push(format!(
+            "                    {{ type = builtin label = mixer name = mix{ear}b control = {{ \"Gain 1\" = 1.0 \"Gain 2\" = 1.0 \"Gain 3\" = 1.0 \"Gain 4\" = 1.0 }} }}"
+        ));
+        nodes.push(format!(
+            "                    {{ type = builtin label = mixer name = out{ear} control = {{ \"Gain 1\" = 1.0 \"Gain 2\" = 1.0 \"Gain 3\" = 1.0 }} }}"
+        ));
+        for (n, spk) in ["FL", "FR", "FC", "LFE"].iter().enumerate() {
+            links.push(format!(
+                "                    {{ output = \"sp{spk}:{suffix}\" input = \"mix{ear}a:In {}\" }}",
+                n + 1
+            ));
+        }
+        for (n, spk) in ["RL", "RR", "SL", "SR"].iter().enumerate() {
+            links.push(format!(
+                "                    {{ output = \"sp{spk}:{suffix}\" input = \"mix{ear}b:In {}\" }}",
+                n + 1
+            ));
+        }
+        links.push(format!(
+            "                    {{ output = \"mix{ear}a:Out\" input = \"out{ear}:In 1\" }}"
+        ));
+        links.push(format!(
+            "                    {{ output = \"mix{ear}b:Out\" input = \"out{ear}:In 2\" }}"
+        ));
+        links.push(format!(
+            "                    {{ output = \"bass:Out\" input = \"out{ear}:In 3\" }}"
+        ));
+    }
+
+    let inputs = vec![
+        "cFL:In".to_string(),
+        "cFR:In".to_string(),
+        "hpFC:In".to_string(),
+        "hpLFE:In".to_string(),
+        "hpRL:In".to_string(),
+        "hpRR:In".to_string(),
+        "hpSL:In".to_string(),
+        "hpSR:In".to_string(),
+    ]
+    .into_iter()
+    .map(|p| format!("\"{p}\""))
+    .collect::<Vec<_>>()
+    .join(" ");
+
     format!(
-        r#"# Generated by podctl — 7.1 virtual surround (HRTF)
+        r#"# Generated by podctl — 7.1 virtual surround (HRTF + bass management)
 context.properties = {{
     log.level = 0
 }}
@@ -126,41 +240,17 @@ context.modules = [
             media.name       = "AirPods 7.1 Virtual Surround"
             filter.graph = {{
                 nodes = [
-                    {{ type = sofa label = spatializer name = spFL  config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 30.0  "Elevation" = 0.0   "Radius" = 3.0 }} }}
-                    {{ type = sofa label = spatializer name = spFR  config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 330.0 "Elevation" = 0.0   "Radius" = 3.0 }} }}
-                    {{ type = sofa label = spatializer name = spFC  config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 0.0   "Elevation" = 0.0   "Radius" = 3.0 }} }}
-                    {{ type = sofa label = spatializer name = spLFE config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 0.0   "Elevation" = -60.0 "Radius" = 3.0 }} }}
-                    {{ type = sofa label = spatializer name = spRL  config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 150.0 "Elevation" = 0.0   "Radius" = 3.0 }} }}
-                    {{ type = sofa label = spatializer name = spRR  config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 210.0 "Elevation" = 0.0   "Radius" = 3.0 }} }}
-                    {{ type = sofa label = spatializer name = spSL  config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 90.0  "Elevation" = 0.0   "Radius" = 3.0 }} }}
-                    {{ type = sofa label = spatializer name = spSR  config = {{ filename = "{sofa}" }} control = {{ "Azimuth" = 270.0 "Elevation" = 0.0   "Radius" = 3.0 }} }}
-                    {{ type = builtin label = mixer name = mixL }}
-                    {{ type = builtin label = mixer name = mixR }}
+{nodes}
                 ]
                 links = [
-                    {{ output = "spFL:Out L"  input = "mixL:In 1" }}
-                    {{ output = "spFL:Out R"  input = "mixR:In 1" }}
-                    {{ output = "spFR:Out L"  input = "mixL:In 2" }}
-                    {{ output = "spFR:Out R"  input = "mixR:In 2" }}
-                    {{ output = "spFC:Out L"  input = "mixL:In 3" }}
-                    {{ output = "spFC:Out R"  input = "mixR:In 3" }}
-                    {{ output = "spLFE:Out L" input = "mixL:In 4" }}
-                    {{ output = "spLFE:Out R" input = "mixR:In 4" }}
-                    {{ output = "spRL:Out L"  input = "mixL:In 5" }}
-                    {{ output = "spRL:Out R"  input = "mixR:In 5" }}
-                    {{ output = "spRR:Out L"  input = "mixL:In 6" }}
-                    {{ output = "spRR:Out R"  input = "mixR:In 6" }}
-                    {{ output = "spSL:Out L"  input = "mixL:In 7" }}
-                    {{ output = "spSL:Out R"  input = "mixR:In 7" }}
-                    {{ output = "spSR:Out L"  input = "mixL:In 8" }}
-                    {{ output = "spSR:Out R"  input = "mixR:In 8" }}
+{links}
                 ]
-                inputs  = [ "spFL:In" "spFR:In" "spFC:In" "spLFE:In" "spRL:In" "spRR:In" "spSL:In" "spSR:In" ]
-                outputs = [ "mixL:Out" "mixR:Out" ]
+                inputs  = [ {inputs} ]
+                outputs = [ "outL:Out" "outR:Out" ]
             }}
             capture.props = {{
                 node.name      = "{SINK_NAME}"
-                media.class    = Audio/Sink
+                media.class    = "Audio/Sink"
                 audio.channels = 8
                 audio.position = [ FL FR FC LFE RL RR SL SR ]
             }}
@@ -173,7 +263,9 @@ context.modules = [
         }}
     }}
 ]
-"#
+"#,
+        nodes = nodes.join("\n"),
+        links = links.join("\n"),
     )
 }
 
