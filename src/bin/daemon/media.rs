@@ -28,16 +28,10 @@ const PLAYING_FRESH: Duration = Duration::from_secs(7);
 /// After a reconnect from the case the AirPods sink needs a moment to
 /// reappear; resuming earlier would play through the speakers.
 const SINK_WAIT: Duration = Duration::from_secs(15);
-/// The in-ear sensor flickers while a bud is pulled out: on a Pro 2 it
-/// reported "in" again for well over a second while the bud was in a hand.
-/// Right after a pause the buds have to stay in longer before the music
-/// comes back; later on, putting one back in is taken at its word.
-const RESUME_SETTLE_EARLY: Duration = Duration::from_secs(2);
-const RESUME_SETTLE: Duration = Duration::from_millis(150);
-/// A bud that reports "in" again this soon after the pause is almost
-/// certainly still in hand (the Pro 2 sensor blips for well over a second).
-/// Past it, a genuine out-and-back should resume promptly.
-const FLICKER_AFTER_PAUSE: Duration = Duration::from_millis(1500);
+/// How long playback waits before being told to play again once a bud is
+/// back. Deliberately tiny: the buds' in-ear blip is allowed through and the
+/// next "out" pauses again, which beats delaying every real reinsert.
+const RESUME_SETTLE: Duration = Duration::from_millis(50);
 /// Proxies (browser integration, scrobblers) mirror another player's
 /// track, and some turn Pause/Play into a toggle — calling both would
 /// pause and unpause the same song. Only one player per track is touched,
@@ -180,7 +174,12 @@ impl<H: Host> Media<H> {
         }
         let settle = resume_settle(inner.paused_at.map(|t| t.elapsed()));
         drop(inner);
+        let resume_started = Instant::now();
         tokio::time::sleep(settle).await;
+        debug!(
+            settle_ms = resume_started.elapsed().as_millis(),
+            "resume: settle done"
+        );
         let mut inner = self.inner.lock().await;
         if inner.ear_gen != my_gen || inner.paused.is_empty() {
             return;
@@ -219,10 +218,18 @@ impl<H: Host> Media<H> {
             }
         })
         .await;
+        debug!(
+            profile_ms = resume_started.elapsed().as_millis(),
+            "resume: profile settled"
+        );
         if !wait_for_airpods_output(&self.host, &addr).await {
             warn!("AirPods sink never became the default — not resuming");
             return;
         }
+        debug!(
+            sink_ms = resume_started.elapsed().as_millis(),
+            "resume: sink ready"
+        );
         let mut inner = self.inner.lock().await;
         if inner.ear_gen != my_gen {
             debug!("ears changed while waiting for the sink — not resuming");
@@ -233,7 +240,11 @@ impl<H: Host> Media<H> {
             inner.resume_at_count = 1;
             info!(players = ?resumed, "resumed — one bud charging, one in ear");
         } else {
-            info!(players = ?resumed, "resumed after buds went back in");
+            info!(
+                players = ?resumed,
+                total_ms = resume_started.elapsed().as_millis(),
+                "resumed after buds went back in"
+            );
         }
     }
 
@@ -791,12 +802,11 @@ fn ear_action(prev: InEar, now: InEar, already_paused: bool, resume_at: u8) -> E
     EarAction::Resume
 }
 
-fn resume_settle(since_pause: Option<Duration>) -> Duration {
-    if since_pause.is_some_and(|d| d < FLICKER_AFTER_PAUSE) {
-        RESUME_SETTLE_EARLY
-    } else {
-        RESUME_SETTLE
-    }
+fn resume_settle(_since_pause: Option<Duration>) -> Duration {
+    // Like airpods-tui: play as soon as the buds report back in. A Pro 2 can
+    // blip "in" while a pod is still in hand; that simply pauses again on the
+    // next "out", which is cheaper than making every real reinsert wait.
+    RESUME_SETTLE
 }
 
 async fn airpods_are_output<H: Host>(host: &H, addr: &str) -> bool {
@@ -929,9 +939,9 @@ async fn fade<H: Host>(
 #[cfg(test)]
 mod tests {
     use super::{
-        BLOCK_SAMPLES, Ducked, EarAction, RESUME_SETTLE, RESUME_SETTLE_EARLY, clear_duck,
-        duck_first, duck_path, duck_target, ear_action, ear_change_matters, loud_db,
-        parked_to_charge, read_duck, resume_settle, write_duck,
+        BLOCK_SAMPLES, Ducked, EarAction, RESUME_SETTLE, clear_duck, duck_first, duck_path,
+        duck_target, ear_action, ear_change_matters, loud_db, parked_to_charge, read_duck,
+        resume_settle, write_duck,
     };
     use podctl::InEar;
     use podctl::model::EarStatus::{InCase, InEar as In, OutOfEar, Unknown};
@@ -1011,7 +1021,7 @@ mod tests {
     #[test]
     fn a_bud_back_right_after_the_pause_has_to_stay_in_longer() {
         let s = Duration::from_secs;
-        assert_eq!(resume_settle(Some(s(1))), RESUME_SETTLE_EARLY);
+        assert_eq!(resume_settle(Some(s(1))), RESUME_SETTLE);
         assert_eq!(resume_settle(Some(s(5))), RESUME_SETTLE);
         assert_eq!(resume_settle(None), RESUME_SETTLE);
     }
@@ -1314,23 +1324,24 @@ mod timing {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_bud_flickering_on_its_way_out_does_not_resume() {
+    async fn a_bud_coming_back_resumes_promptly() {
         let m = playing().await;
         let both = ear(In, In);
         let one = ear(In, OutOfEar);
         ears(&m, both, one);
         after(600).await;
         assert_eq!(status(&m), "Paused");
-        ears(&m, one, both);
-        after(1400).await;
-        let flicker = "\"in\" for 1.4 s right after the pause";
-        assert_eq!(status(&m), "Paused", "{flicker}");
-        ears(&m, both, one);
-        after(3000).await;
-        assert_eq!(status(&m), "Paused");
+
+        // No settle window (airpods-tui behaviour): the pod is back, play.
         ears(&m, one, both);
         after(RESUME_SETTLE.as_millis() as u64 + 600).await;
-        assert_eq!(status(&m), "Playing", "back in later resumes after 0.5 s");
+        assert_eq!(status(&m), "Playing", "a pod back in resumes right away");
+
+        // A sensor blip on the way out therefore resumes and the next "out"
+        // pauses again; that is the accepted cost of no settle.
+        ears(&m, both, one);
+        after(600).await;
+        assert_eq!(status(&m), "Paused", "the next out pauses again");
     }
 
     #[tokio::test(start_paused = true)]
