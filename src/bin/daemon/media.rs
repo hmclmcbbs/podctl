@@ -204,20 +204,9 @@ impl<H: Host> Media<H> {
         // touches the player list — a bud coming back out, the ducking
         // on speech — waits behind this lock, so let go of it first.
         drop(inner);
-        // Back in the ear the buds renegotiate A2DP, and that renegotiation is
-        // most of the wait before sound returns. Re-assert the profile the way
-        // airpods-tui does, instead of waiting for WirePlumber to get to it.
-        let profile_addr = addr.clone();
-        let _ = tokio::task::spawn_blocking(move || {
-            let state = podctl::audio::snapshot(&profile_addr);
-            if state.profile != Some(podctl::Profile::HighQuality)
-                && let Some(card) = podctl::audio::card_for(&profile_addr)
-            {
-                debug!("re-asserting the high-quality profile before resuming");
-                let _ = podctl::audio::set_profile(&card, podctl::Profile::HighQuality);
-            }
-        })
-        .await;
+        // The profile is left alone here: switching it while the buds and
+        // WirePlumber are renegotiating A2DP themselves makes bluetoothd
+        // answer "Device or resource busy" and the audio drops out.
         debug!(
             profile_ms = resume_started.elapsed().as_millis(),
             "resume: profile settled"
