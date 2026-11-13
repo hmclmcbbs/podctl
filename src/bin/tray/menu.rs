@@ -296,6 +296,11 @@ impl Menu {
     }
 
     async fn event(&self, id: i32, event_id: &str, _data: Variant<'_>, _timestamp: u32) {
+        // The panel silently swallows a click when its item reference is stale,
+        // so anything that reaches us is worth a line in the journal.
+        if event_id == "clicked" {
+            tracing::info!(id, "menu event");
+        }
         if event_id != "clicked" {
             return;
         }

@@ -48,8 +48,11 @@ async fn run() -> anyhow::Result<()> {
     let state: SharedState = Arc::new(RwLock::new(TrayState::new(cfg.low_battery_threshold)));
     let quit = Arc::new(tokio::sync::Notify::new());
 
-    let pid = std::process::id();
-    let well_known = format!("org.kde.StatusNotifierItem-{pid}-1");
+    // A stable well-known name, not `...-<pid>-1`: the panel keeps whatever
+    // name it was told about, so a restart under a fresh name left the icon in
+    // the bar pointing at an object that no longer existed — the menu still
+    // rendered, but every click went nowhere.
+    let well_known = "org.kde.StatusNotifierItem-podctl".to_string();
 
     let conn = zbus::connection::Builder::session()
         .name(well_known.as_str())
