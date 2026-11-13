@@ -307,7 +307,7 @@ fn alive(pid: i32) -> bool {
 /// Cheap liveness check (state file + pid), no subprocess.
 #[must_use]
 pub fn is_running() -> bool {
-    alive(load_state().unwrap_or_default().pid)
+    alive(load_state().unwrap_or_default().pid) || sink_exists(SINK_NAME)
 }
 
 #[must_use]
@@ -332,23 +332,72 @@ pub fn enable() -> Result<String, String> {
     let sofa = find_sofa().ok_or_else(|| {
         "no HRTF dataset found (install libmysofa: /usr/share/libmysofa/default.sofa)".to_string()
     })?;
-    // Sit in front of the EQ chain when it is running, so HRTF and EQ
-    // compose: streams -> this sink -> EQ chain sink -> buds.
-    let target = if let Some(chain) = crate::audio::chain_sink_name() {
-        chain
-    } else {
-        airpods_sink().ok_or_else(|| {
-            "no AirPods sink found — connect them first (podctl connect)".to_string()
-        })?
-    };
+    let target = target_sink()?;
     let previous_default = default_sink().unwrap_or_default();
+    let pid = spawn_chain(&sofa.display().to_string(), &target)?;
+    if let Err(e) = save_state(&State {
+        pid,
+        previous_default,
+    }) {
+        // Losing the bookkeeping must not leave the chain running but the
+        // default sink pointed nowhere; warn and carry on.
+        eprintln!(
+            "podctl: surround: state: {e} (the chain is up; 'off' may not restore the default)"
+        );
+    }
+    route_into_sink();
+    Ok(format!(
+        "virtual surround on · HRTF {} · sink {SINK_NAME} · output {target}",
+        sofa.display()
+    ))
+}
 
+/// Re-point a running chain after the EQ sink was rebuilt under a new
+/// generation. Without this the surround chain keeps feeding the sink that is
+/// about to be retired and dies with it, which is what made switching the EQ
+/// preset look like it broke virtual surround. Returns the new target when the
+/// chain had to be restarted.
+pub fn retarget() -> Result<Option<String>, String> {
+    if !status().running {
+        return Ok(None);
+    }
+    let Ok(target) = target_sink() else {
+        return Ok(None);
+    };
+    let conf = std::fs::read_to_string(conf_path()).unwrap_or_default();
+    if conf.contains(&format!("target.object  = \"{target}\"")) {
+        return Ok(None);
+    }
+    let sofa = find_sofa().ok_or_else(|| "no HRTF dataset found".to_string())?;
+    let state = load_state().unwrap_or_default();
+    stop_pid(state.pid);
+    let pid = spawn_chain(&sofa.display().to_string(), &target)?;
+    let _ = save_state(&State {
+        pid,
+        previous_default: state.previous_default,
+    });
+    route_into_sink();
+    Ok(Some(target))
+}
+
+/// Where the chain should play to: the EQ chain when it is running, so the
+/// HRTF and the equaliser compose, otherwise the buds themselves.
+fn target_sink() -> Result<String, String> {
+    if let Some(chain) = crate::audio::chain_sink_name() {
+        return Ok(chain);
+    }
+    airpods_sink()
+        .ok_or_else(|| "no AirPods sink found — connect them first (podctl connect)".to_string())
+}
+
+/// Write the filter-chain config pinned to `target`, start it detached and wait
+/// for the virtual sink to appear.
+fn spawn_chain(sofa: &str, target: &str) -> Result<i32, String> {
     let dir = runtime_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let mut conf = define(&sofa.display().to_string());
-    // Pin the output to the AirPods so the passive stream does not loop back
-    // into the virtual sink once it becomes the default.
-    conf = conf.replace(
+    // Pin the output so the passive stream does not loop back into the virtual
+    // sink once it becomes the default.
+    let conf = define(sofa).replace(
         "                audio.position = [ FL FR ]",
         &format!(
             "                audio.position = [ FL FR ]\n                target.object  = \"{target}\""
@@ -375,71 +424,52 @@ pub fn enable() -> Result<String, String> {
         .spawn()
         .map_err(|e| format!("starting the surround filter chain: {e}"))?;
     let pid = child.id() as i32;
-
-    // Wait for the sink to show up.
-    let mut appeared = false;
     for _ in 0..30 {
         std::thread::sleep(std::time::Duration::from_millis(100));
         if sink_exists(SINK_NAME) {
-            appeared = true;
-            break;
+            return Ok(pid);
         }
     }
-    if !appeared {
-        stop_pid(pid);
-        let log = std::fs::read_to_string(log_path()).unwrap_or_default();
-        return Err(format!(
-            "the surround sink did not appear; pipewire said: {}",
-            log.trim()
-        ));
-    }
+    stop_pid(pid);
+    let log = std::fs::read_to_string(log_path()).unwrap_or_default();
+    Err(format!(
+        "the surround sink did not appear; pipewire said: {}",
+        log.trim()
+    ))
+}
 
-    if let Err(e) = save_state(&State {
-        pid,
-        previous_default: previous_default.clone(),
-    }) {
-        // Losing the bookkeeping must not leave the chain running but the
-        // default sink pointed nowhere; warn and carry on.
-        eprintln!(
-            "podctl: surround: state: {e} (the chain is up; 'off' may not restore the default)"
-        );
-    }
-
+/// Make the virtual sink the default and bring what is already playing along —
+/// but never our own filter-chain streams: moving `podctl_surround_out` into
+/// its own sink is a feedback loop, and moving `airpods_eq_output` breaks the
+/// EQ chain.
+fn route_into_sink() {
     let _ = Command::new("pactl")
         .args(["set-default-sink", SINK_NAME])
         .status();
-    // Move what is already playing onto the virtual sink — but never our own
-    // filter-chain streams: moving `podctl_surround_out` into its own sink is
-    // a feedback loop, and moving `airpods_eq_output` breaks the EQ chain.
-    if let Ok(out) = Command::new("pactl").args(["list", "sink-inputs"]).output() {
-        let text = String::from_utf8_lossy(&out.stdout);
-        let mut current: Option<&str> = None;
-        for line in text.lines() {
-            let line = line.trim();
-            if let Some(rest) = line.strip_prefix("Sink Input #") {
-                current = Some(rest);
-                continue;
-            }
-            let Some(name) = line.strip_prefix("node.name = ") else {
-                continue;
-            };
-            let name = name.trim().trim_matches('"');
-            let ours = name.starts_with("airpods_eq_") || name.starts_with("podctl_");
-            if ours {
-                continue;
-            }
-            if let Some(id) = current {
-                let _ = Command::new("pactl")
-                    .args(["move-sink-input", id, SINK_NAME])
-                    .status();
-            }
+    let Ok(out) = Command::new("pactl").args(["list", "sink-inputs"]).output() else {
+        return;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("Sink Input #") {
+            current = Some(rest.to_string());
+            continue;
+        }
+        let Some(name) = line.strip_prefix("node.name = ") else {
+            continue;
+        };
+        let name = name.trim().trim_matches('"');
+        if name.starts_with("airpods_eq_") || name.starts_with("podctl_") {
+            continue;
+        }
+        if let Some(id) = &current {
+            let _ = Command::new("pactl")
+                .args(["move-sink-input", id, SINK_NAME])
+                .status();
         }
     }
-
-    Ok(format!(
-        "virtual surround on · HRTF {} · sink {SINK_NAME} · output {target}",
-        sofa.display()
-    ))
 }
 
 /// Stop the chain and hand the default sink back.

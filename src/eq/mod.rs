@@ -319,6 +319,25 @@ impl EqManager {
     }
 
     async fn restart(&mut self) {
+        self.restart_inner().await;
+        self.resync_surround().await;
+    }
+
+    /// The chain sink carries a generation suffix, so a rebuilt chain leaves
+    /// the surround chain feeding a sink that is about to be retired. Point it
+    /// at the new one, otherwise virtual surround dies with the old chain.
+    async fn resync_surround(&self) {
+        match tokio::task::spawn_blocking(crate::surround::retarget).await {
+            Ok(Ok(Some(target))) => {
+                info!("virtual surround re-pointed at {target}");
+            }
+            Ok(Ok(None)) => {}
+            Ok(Err(e)) => warn!("virtual surround retarget: {e}"),
+            Err(e) => warn!("virtual surround retarget task: {e}"),
+        }
+    }
+
+    async fn restart_inner(&mut self) {
         // The old chain keeps running until the replacement has moved the
         // streams across: yanking the sink out from under a player makes it
         // pause (mpv does), moving a stream does not.
