@@ -450,15 +450,42 @@ impl Daemon {
         Response::ok_done()
     }
 
-    /// Keep the surround chain running while it is configured on: it used to
-    /// be a one-shot toggle that stayed off after a reboot or a crash.
-    pub async fn surround_keeper(self: Arc<Self>) {
+    /// Keep the effects chains honest: the surround chain up while it is
+    /// configured on, and both of them aimed at the sink that exists now.
+    pub async fn audio_keeper(self: Arc<Self>) {
         loop {
             tokio::time::sleep(Duration::from_secs(10)).await;
-            if !podctl::config::load().surround || podctl::surround::is_running() {
+            if !self.snapshot().await.connected {
                 continue;
             }
-            if !self.snapshot().await.connected {
+            // The chain bakes the buds' node name into its config and sets
+            // `node.dont-fallback`, so after a reconnect renamed that node the
+            // chain goes silent for good rather than rerouting.
+            let preset = self
+                .eq_status
+                .read()
+                .map(|s| s.preset.clone())
+                .unwrap_or_default();
+            if !preset.is_empty() {
+                let stale = matches!(
+                    (podctl::eq::chain_target(), podctl::audio::buds_sink_name()),
+                    (Some(target), Some(buds)) if target != buds
+                );
+                if stale {
+                    info!("EQ chain targets a sink that no longer exists; rebuilding");
+                    let _ = self.eq_apply_id(&preset).await;
+                }
+            }
+            if !podctl::config::load().surround {
+                continue;
+            }
+            if podctl::surround::is_running() {
+                // Also follows the chain sink to its next generation.
+                match tokio::task::spawn_blocking(podctl::surround::retarget).await {
+                    Ok(Ok(Some(target))) => info!("virtual surround re-pointed at {target}"),
+                    Ok(_) => {}
+                    Err(e) => debug!("surround keeper: {e}"),
+                }
                 continue;
             }
             match tokio::task::spawn_blocking(podctl::surround::enable).await {

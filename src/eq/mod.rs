@@ -20,6 +20,7 @@ use tokio::task::JoinHandle;
 use tracing::{info, warn};
 
 use crate::config::EqBackendChoice;
+pub use pipewire::chain_target;
 pub use preset::{EqBand, EqPreset, FilterType, PresetError, Source};
 
 /// Cross-channel output effects applied after the EQ.

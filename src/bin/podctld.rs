@@ -29,10 +29,10 @@ async fn main() -> anyhow::Result<()> {
     daemon.set_mic_tx(mic_tx);
     let mic = daemon::mic::spawn(Arc::clone(&daemon), mic_rx);
 
-    // Keep the surround chain up while it is configured on.
+    // Keep the effects chains up and aimed at the buds that exist now.
     {
         let d = Arc::clone(&daemon);
-        tokio::spawn(async move { d.surround_keeper().await });
+        tokio::spawn(async move { d.audio_keeper().await });
     }
 
     // D-Bus control interface (org.podctl).

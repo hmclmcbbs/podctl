@@ -63,6 +63,19 @@ pub fn volume_percent(name: &str) -> Option<u8> {
 
 /// A sink by its node name.
 #[must_use]
+/// The `AirPods`' own sink (`bluez_output.*`), which the effects chains play
+/// into. Its name carries a connection counter, so it changes on every
+/// reconnect — anything that pins it must be refreshed afterwards.
+pub fn buds_sink_name() -> Option<String> {
+    let (out, _) = short_sinks(false)?;
+    out.lines().find_map(|line| {
+        let mut cols = line.split('\t');
+        cols.next()?;
+        let name = cols.next()?;
+        name.starts_with("bluez_output.").then(|| name.to_string())
+    })
+}
+
 pub fn sink_by_name(name: &str) -> Option<SinkInfo> {
     let (out, default) = short_sinks(true)?;
     out.lines().find_map(|line| {

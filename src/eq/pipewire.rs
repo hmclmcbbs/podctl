@@ -414,6 +414,20 @@ fn conf_path() -> PathBuf {
     runtime_dir().join("eq-filter-chain.conf")
 }
 
+/// The sink the live chain plays into, read back from its config. The target
+/// is baked in when the chain starts, so an `AirPods` reconnect (which renames
+/// the bluez node) leaves it pointing at a node that no longer exists, and
+/// `node.dont-fallback` keeps the chain silent instead of rerouting.
+pub fn chain_target() -> Option<String> {
+    let conf = std::fs::read_to_string(conf_path()).ok()?;
+    conf.lines().find_map(|line| {
+        line.trim()
+            .split_once("target.object")
+            .and_then(|(_, rest)| rest.split_once('='))
+            .map(|(_, v)| v.trim().trim_matches('"').to_string())
+    })
+}
+
 fn pid_path() -> PathBuf {
     runtime_dir().join("eq-filter-chain.pid")
 }
