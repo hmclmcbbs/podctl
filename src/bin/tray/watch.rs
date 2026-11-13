@@ -115,7 +115,11 @@ pub(crate) async fn pull_status(state: &SharedState, wait: Option<Duration>) {
     }
 }
 
-async fn refresh_status(state: &SharedState, conn: &Connection, notifier: Option<&Notifier>) {
+pub(crate) async fn refresh_status(
+    state: &SharedState,
+    conn: &Connection,
+    notifier: Option<&Notifier>,
+) {
     pull_status(state, None).await;
     refresh_eq_presets(state).await;
     notify_changed(state, conn, notifier).await;

@@ -424,6 +424,9 @@ impl Daemon {
             return Err("EQ is still starting up".into());
         };
         mgr.select(preset).await;
+        // Tell the panel: it only re-reads the state on this event, so without
+        // it the menu kept the previous preset ticked after a switch.
+        let _ = self.events.send(Event::SettingsChanged);
         podctl::config::set_eq_preset(&id).map_err(|e| e.to_string())
     }
 

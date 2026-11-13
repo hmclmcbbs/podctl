@@ -122,6 +122,15 @@ pub struct Menu {
 }
 
 impl Menu {
+    /// Re-read the daemon state and re-emit the menu, so a click that changed
+    /// something is visible in the panel right away instead of on the next
+    /// state push.
+    fn refresh_after_click(state: SharedState, conn: zbus::Connection) {
+        tokio::spawn(async move {
+            crate::watch::refresh_status(&state, &conn, None).await;
+        });
+    }
+
     pub fn new(state: SharedState, quit: Arc<Notify>, left_click: LeftClick) -> Self {
         Self {
             state,
@@ -162,7 +171,7 @@ impl Menu {
         let reshaped = shape(&mut old.iter()) != shape(&mut new.iter().map(|(i, p)| (i, p)));
         // A property that went back to its default has to be named, or
         // the host keeps the old value: Plasma kept a whole menu hidden.
-        let removed = new
+        let removed: Vec<(i32, Vec<String>)> = new
             .iter()
             .filter_map(|(id, p)| {
                 let gone: Vec<String> = old
@@ -174,7 +183,7 @@ impl Menu {
                 (!gone.is_empty()).then_some((*id, gone))
             })
             .collect();
-        let updated = new
+        let updated: Vec<(i32, Props)> = new
             .into_iter()
             // Hidden before and after: nothing on screen changes.
             .filter(|(id, p)| {
@@ -182,7 +191,11 @@ impl Menu {
                     .is_none_or(|o| o != p && (is_visible(o) || is_visible(p)))
             })
             .collect();
-        let revision = reshaped.then(|| self.revision.fetch_add(1, Ordering::SeqCst) + 1);
+        // Also announce a revision for plain property changes: hosts that key
+        // their reload on LayoutUpdated alone (the inir/quickshell bar does)
+        // otherwise keep the old radio tick after a preset switch.
+        let touched = reshaped || !removed.is_empty() || !updated.is_empty();
+        let revision = touched.then(|| self.revision.fetch_add(1, Ordering::SeqCst) + 1);
         Changes {
             updated,
             removed,
@@ -295,7 +308,14 @@ impl Menu {
         (if pulled { ids } else { Vec::new() }, Vec::new())
     }
 
-    async fn event(&self, id: i32, event_id: &str, _data: Variant<'_>, _timestamp: u32) {
+    async fn event(
+        &self,
+        #[zbus(connection)] conn: &zbus::Connection,
+        id: i32,
+        event_id: &str,
+        _data: Variant<'_>,
+        _timestamp: u32,
+    ) {
         // The panel silently swallows a click when its item reference is stale,
         // so anything that reaches us is worth a line in the journal.
         if event_id == "clicked" {
@@ -400,6 +420,8 @@ impl Menu {
                 );
             }
             SURROUND => {
+                let st = self.state.clone();
+                let c = conn.clone();
                 tokio::spawn(async move {
                     let turning_on = !podctl::surround::is_running();
                     let _ = podctl::config::set_surround(turning_on);
@@ -416,6 +438,8 @@ impl Menu {
                         Ok(Err(e)) => warn!("surround: {e}"),
                         Err(e) => warn!("surround task: {e}"),
                     }
+                    // The switch is ours, so nothing else will tell the panel.
+                    crate::watch::refresh_status(&st, &c, None).await;
                 });
             }
             _ if AUTO_ANC_STEPS.iter().any(|(i, _)| *i == id) => {
@@ -449,6 +473,9 @@ impl Menu {
                 let idx = (id - EQ_PRESET_BASE) as usize;
                 if let Some(preset) = s.eq_presets.get(idx).cloned() {
                     ipc::dispatch("Changing the EQ preset", Request::EqSet { preset });
+                    // The daemon broadcasts the change too, but pulling here
+                    // refreshes the tick even if that event is missed.
+                    Self::refresh_after_click(self.state.clone(), conn.clone());
                 }
             }
             _ => {
@@ -461,11 +488,12 @@ impl Menu {
 
     async fn event_group(
         &self,
+        #[zbus(connection)] conn: &zbus::Connection,
         #[zbus(signal_emitter)] _emitter: SignalEmitter<'_>,
         events: Vec<(i32, String, Variant<'_>, u32)>,
     ) -> Vec<i32> {
         for (id, event_id, data, ts) in events {
-            self.event(id, &event_id, data, ts).await;
+            self.event(conn, id, &event_id, data, ts).await;
         }
         Vec::new()
     }
