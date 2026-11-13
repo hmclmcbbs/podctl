@@ -1,0 +1,63 @@
+name = "AirPods Max · oratory1990"
+description = "AutoEq parametric EQ from the oratory1990 measurement (FluidEQ / AutoEq dataset)"
+preamp = -4.7
+
+[[bands]]
+type = "lowshelf"
+freq = 105.0
+q = 0.70
+gain = -3.0
+
+[[bands]]
+type = "peaking"
+freq = 7273.0
+q = 2.41
+gain = 3.6
+
+[[bands]]
+type = "peaking"
+freq = 218.0
+q = 1.41
+gain = -2.9
+
+[[bands]]
+type = "peaking"
+freq = 1031.0
+q = 0.99
+gain = -3.2
+
+[[bands]]
+type = "peaking"
+freq = 3185.0
+q = 0.56
+gain = 3.1
+
+[[bands]]
+type = "highshelf"
+freq = 10000.0
+q = 0.70
+gain = -5.5
+
+[[bands]]
+type = "peaking"
+freq = 9508.0
+q = 2.20
+gain = 2.7
+
+[[bands]]
+type = "peaking"
+freq = 66.0
+q = 1.65
+gain = 0.6
+
+[[bands]]
+type = "peaking"
+freq = 4045.0
+q = 5.82
+gain = 2.1
+
+[[bands]]
+type = "peaking"
+freq = 4834.0
+q = 6.00
+gain = -1.8

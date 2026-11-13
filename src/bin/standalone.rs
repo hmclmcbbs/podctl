@@ -82,7 +82,7 @@ fn show_banner_once() {
     if std::env::var_os("NO_BANNER").is_some() {
         return;
     }
-    if no_daemon_marker().map(|p| p.exists()).unwrap_or(false) {
+    if no_daemon_marker().is_some_and(|p| p.exists()) {
         return;
     }
     if !stderr_is_tty() {
@@ -131,7 +131,7 @@ fn status() -> Response {
     Response::ok_state(state)
 }
 
-/// The sink, card and audio state of the paired AirPods. Anything else
+/// The sink, card and audio state of the paired `AirPods`. Anything else
 /// on `bluez_output.*` belongs to another device.
 fn airpods_sink() -> Option<audio::SinkInfo> {
     audio::sink_for(&bluez::primary_airpods_address()?)
@@ -274,7 +274,7 @@ fn bt_rename(name: &str) -> Response {
 }
 
 /// An audio or a bluetooth error, with the kind read off its own
-/// message: a missing tool is a different problem from AirPods that are
+/// message: a missing tool is a different problem from `AirPods` that are
 /// not there.
 fn audio_err(message: String) -> Response {
     Response::err_code(audio::error_code_for(&message), message)
@@ -287,6 +287,5 @@ fn bt_err(message: String) -> Response {
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }

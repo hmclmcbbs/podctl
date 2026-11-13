@@ -1,7 +1,7 @@
-//! AAP/L2CAP runtime. Owns the socket to the AirPods at PSM 0x1001 and
+//! AAP/L2CAP runtime. Owns the socket to the `AirPods` at PSM 0x1001 and
 //! pumps notifications into the daemon's `DeviceState` + event bus.
 //!
-//! Wire layout was confirmed against AirPods Pro 2 USB-C btmon captures
+//! Wire layout was confirmed against `AirPods` Pro 2 USB-C btmon captures
 //! on 2026-05-11.
 
 use std::os::unix::io::AsRawFd;
@@ -29,7 +29,7 @@ const HANDSHAKE: &[u8] = &[
 
 /// Set feature flags — required on Pro 2 to receive battery / conv-awareness
 /// notifications. Byte-for-byte the iOS value (`0xFF`); `0xD7`, which this
-/// used to send, is what the LibrePods Linux source carried and it leaves
+/// used to send, is what the `LibrePods` Linux source carried and it leaves
 /// some firmware features locked. Battery, ear detection and the settings
 /// notifications all still arrive with `0xFF`.
 pub const SET_FEATURES_PRO2: &[u8] = &[
@@ -41,7 +41,7 @@ pub const SET_FEATURES_PRO2: &[u8] = &[
 
 /// Subscribe to the full notification stream. Five payload bytes (not four
 /// as the public AAP Definitions doc shows) — confirmed against the
-/// LibrePods Linux source, which is what actually works on Pro 2.
+/// `LibrePods` Linux source, which is what actually works on Pro 2.
 pub const SUBSCRIBE_NOTIFICATIONS: &[u8] = &[
     0x04, 0x00, 0x04, 0x00, 0x0F, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
 ];
@@ -63,7 +63,9 @@ impl AapTask {
     /// `link.rs` polls this so a dead task gets reaped and respawned
     /// instead of silently leaving the daemon without battery data.
     pub fn is_finished(&self) -> bool {
-        self.join.as_ref().is_some_and(|j| j.is_finished())
+        self.join
+            .as_ref()
+            .is_some_and(std::thread::JoinHandle::is_finished)
     }
 
     /// Frames read off the socket so far. Zero on an open-but-mute link,
@@ -231,8 +233,8 @@ fn run(
     daemon.link_wake.notify_one();
 }
 
-/// Delays between L2CAP connect attempts. BlueZ reports "Connected" as
-/// soon as the ACL link is up, but the AirPods only start accepting PSM
+/// Delays between L2CAP connect attempts. `BlueZ` reports "Connected" as
+/// soon as the ACL link is up, but the `AirPods` only start accepting PSM
 /// 0x1001 once their own profile setup finishes — the first attempt
 /// routinely fails with ECONNREFUSED/EHOSTDOWN. One attempt was enough
 /// to lose battery data for the whole session, so retry across ~5 s.
@@ -264,9 +266,10 @@ fn connect_with_retry(mac: &str, cancelled: &AtomicBool) -> Option<L2capStream> 
             }
         }
     }
-    match last {
-        Some(e) => warn!(error = %e, attempts = CONNECT_BACKOFF_MS.len(), "L2CAP connect failed"),
-        None => warn!("L2CAP connect failed"),
+    if let Some(e) = last {
+        warn!(error = %e, attempts = CONNECT_BACKOFF_MS.len(), "L2CAP connect failed")
+    } else {
+        warn!("L2CAP connect failed")
     }
     None
 }

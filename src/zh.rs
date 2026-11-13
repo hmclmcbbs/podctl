@@ -55,6 +55,7 @@ pub const RIGHT: &str = "右";
 pub const AIRPODS: &str = "AirPods";
 
 /// Listening mode, as iOS names it.
+#[must_use]
 pub fn mode(m: Mode) -> &'static str {
     match m {
         Mode::Off => OFF,
@@ -65,6 +66,7 @@ pub fn mode(m: Mode) -> &'static str {
 }
 
 /// Bluetooth audio profile.
+#[must_use]
 pub fn profile(p: Profile) -> &'static str {
     match p {
         Profile::HighQuality => MUSIC,
@@ -74,6 +76,7 @@ pub fn profile(p: Profile) -> &'static str {
 }
 
 /// Which bud is the microphone.
+#[must_use]
 pub fn mic(m: MicSelection) -> &'static str {
     match m {
         MicSelection::Auto => AUTOMATIC,
@@ -83,6 +86,7 @@ pub fn mic(m: MicSelection) -> &'static str {
 }
 
 /// Apple's Simplified-Chinese product names.
+#[must_use]
 pub fn model(m: Model) -> &'static str {
     match m {
         Model::Gen1 => "AirPods（第 1 代）",
@@ -102,6 +106,7 @@ pub fn model(m: Model) -> &'static str {
 }
 
 /// Chinese name for a built-in EQ preset; unknown ids pass through.
+#[must_use]
 pub fn preset(id: &str) -> &str {
     match id {
         "airpods-pro-crinacle" => "AirPods Pro（Crinacle）",

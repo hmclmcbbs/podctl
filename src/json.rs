@@ -57,6 +57,7 @@ pub struct ErrorData<'a> {
 
 /// The error envelope. `ok` is false and the exit code says more; the
 /// message is the same text the terminal form prints.
+#[must_use]
 pub fn error(message: &str) -> Envelope<ErrorData<'_>> {
     Envelope {
         schema: SCHEMA,
@@ -70,6 +71,7 @@ pub fn error(message: &str) -> Envelope<ErrorData<'_>> {
 }
 
 /// The same, with the `hint:` line a person would get.
+#[must_use]
 pub fn error_with_hint<'a>(message: &'a str, hint: &'a str) -> Envelope<ErrorData<'a>> {
     Envelope {
         schema: SCHEMA,
@@ -84,6 +86,7 @@ pub fn error_with_hint<'a>(message: &'a str, hint: &'a str) -> Envelope<ErrorDat
 
 /// The daemon's own error, with the kind it reported. `hint` stays for
 /// the CLI's own hints.
+#[must_use]
 pub fn daemon_error(code: crate::ipc::ErrorCode, message: &str) -> Envelope<DaemonErrorData<'_>> {
     Envelope {
         schema: SCHEMA,

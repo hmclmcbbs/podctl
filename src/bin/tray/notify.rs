@@ -43,7 +43,7 @@ pub fn install(n: Arc<Notifier>) {
 }
 
 pub fn get() -> Option<&'static Notifier> {
-    NOTIFIER.get().map(|n| n.as_ref())
+    NOTIFIER.get().map(std::convert::AsRef::as_ref)
 }
 
 pub struct Notifier {
@@ -154,7 +154,7 @@ impl Notifier {
     }
 }
 
-/// "Left AirPod at 9% · Right 34%", the lower one first.
+/// "Left `AirPod` at 9% · Right 34%", the lower one first.
 fn bud_levels(b: &Battery) -> String {
     let mut buds: Vec<(&str, u8)> = [
         (podctl::zh::LEFT_EAR, b.left),

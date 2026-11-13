@@ -1,0 +1,63 @@
+name = "AirPods Pro · HypetheSonics"
+description = "AutoEq parametric EQ from the HypetheSonics measurement (FluidEQ / AutoEq dataset)"
+preamp = -5.8
+
+[[bands]]
+type = "lowshelf"
+freq = 105.0
+q = 0.70
+gain = 0.4
+
+[[bands]]
+type = "peaking"
+freq = 570.0
+q = 0.71
+gain = -1.8
+
+[[bands]]
+type = "peaking"
+freq = 3630.0
+q = 1.29
+gain = 2.4
+
+[[bands]]
+type = "peaking"
+freq = 5833.0
+q = 4.63
+gain = -3.9
+
+[[bands]]
+type = "peaking"
+freq = 7285.0
+q = 4.27
+gain = 1.7
+
+[[bands]]
+type = "highshelf"
+freq = 10000.0
+q = 0.70
+gain = 5.8
+
+[[bands]]
+type = "peaking"
+freq = 9507.0
+q = 4.27
+gain = -4.8
+
+[[bands]]
+type = "peaking"
+freq = 54.0
+q = 1.84
+gain = -0.6
+
+[[bands]]
+type = "peaking"
+freq = 1919.0
+q = 3.63
+gain = 0.7
+
+[[bands]]
+type = "peaking"
+freq = 1936.0
+q = 4.16
+gain = -0.4

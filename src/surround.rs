@@ -1,13 +1,13 @@
 //! Host-side 7.1 → binaural virtual surround.
 //!
-//! Builds a PipeWire filter-chain that turns an 8-channel virtual sink into a
+//! Builds a `PipeWire` filter-chain that turns an 8-channel virtual sink into a
 //! stereo HRTF-rendered signal, using the `sofa` spatializer and a `.sofa`
 //! HRTF dataset. Each surround channel is convolved against head-related
 //! impulse responses at its speaker angle, so the result has real
 //! directionality over headphones instead of a plain gain downmix.
 //!
 //! `podctl surround on` starts the chain detached, points the default sink at
-//! the virtual sink and targets the AirPods for its output; `off` reverses it.
+//! the virtual sink and targets the `AirPods` for its output; `off` reverses it.
 
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
@@ -65,7 +65,7 @@ fn find_sofa() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
-/// The AirPods' PipeWire sink node name, from `pactl`.
+/// The `AirPods`' `PipeWire` sink node name, from `pactl`.
 fn airpods_sink() -> Option<String> {
     let out = Command::new("pactl")
         .args(["list", "short", "sinks"])
@@ -305,10 +305,12 @@ fn alive(pid: i32) -> bool {
 }
 
 /// Cheap liveness check (state file + pid), no subprocess.
+#[must_use]
 pub fn is_running() -> bool {
     alive(load_state().unwrap_or_default().pid)
 }
 
+#[must_use]
 pub fn status() -> Status {
     let state = load_state().unwrap_or_default();
     let running = alive(state.pid) || sink_exists(SINK_NAME);

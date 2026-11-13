@@ -4,7 +4,7 @@
 //! Fedora ship it separately or not at all), so the daemon has to build and run
 //! without it. If the library is missing the mic feature reports itself
 //! unavailable and everything else keeps working. Only a handful of functions
-//! from the stable fdk-aac 2.x C API are used (see aacdecoder_lib.h).
+//! from the stable fdk-aac 2.x C API are used (see `aacdecoder_lib.h`).
 
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 
@@ -68,7 +68,7 @@ fn open_library() -> Result<*mut c_void, String> {
         // SAFETY: plain dlopen of a shared library by soname.
         let lib = unsafe {
             libc::dlopen(
-                name.as_ptr() as *const c_char,
+                name.as_ptr().cast::<c_char>(),
                 libc::RTLD_NOW | libc::RTLD_LOCAL,
             )
         };
@@ -130,7 +130,7 @@ impl Library {
         let mut conf_ptr = conf.as_mut_ptr();
         let conf_len = conf.len() as c_uint;
         // SAFETY: one config buffer, valid for the duration of the call.
-        let err = unsafe { (self.config_raw)(handle, &mut conf_ptr, &conf_len) };
+        let err = unsafe { (self.config_raw)(handle, &raw mut conf_ptr, &raw const conf_len) };
         if err != AAC_DEC_OK {
             return Err(format!(
                 "decoder rejected the AAC-ELD config (fdk error 0x{err:04X})"
@@ -161,7 +161,12 @@ impl Decoder {
         let mut bytes_valid = input_len;
         // SAFETY: buffers outlive the calls; sizes are what we allocated.
         unsafe {
-            let err = (self.lib.fill)(self.handle, &mut input_ptr, &input_len, &mut bytes_valid);
+            let err = (self.lib.fill)(
+                self.handle,
+                &raw mut input_ptr,
+                &raw const input_len,
+                &raw mut bytes_valid,
+            );
             if err != AAC_DEC_OK {
                 return Err(format!("fill failed (fdk error 0x{err:04X})"));
             }

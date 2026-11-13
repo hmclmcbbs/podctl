@@ -14,20 +14,21 @@ pub struct DeviceSummary {
     pub connected: bool,
     pub trusted: bool,
     pub paired: bool,
-    /// `None` on a BlueZ too old to say.
+    /// `None` on a `BlueZ` too old to say.
     pub bonded: Option<bool>,
     pub modalias: Option<String>,
     pub icon: Option<String>,
 }
 
 impl DeviceSummary {
+    #[must_use]
     pub fn is_apple(&self) -> bool {
         self.modalias
             .as_deref()
-            .map(|m| m.starts_with("bluetooth:v004C") || m.starts_with("bluetooth:v004c"))
-            .unwrap_or(false)
+            .is_some_and(|m| m.starts_with("bluetooth:v004C") || m.starts_with("bluetooth:v004c"))
     }
 
+    #[must_use]
     pub fn is_airpods(&self) -> bool {
         // Apple vendor, and either the headphones icon (covers a yet
         // unknown product code) or a product code we recognise as
@@ -52,11 +53,10 @@ impl DeviceSummary {
         };
         let tail = &m[p_idx + 1..];
         let code_str = &tail[..tail.len().min(4)];
-        u16::from_str_radix(code_str, 16)
-            .map(Model::from_code)
-            .unwrap_or(Model::Unknown)
+        u16::from_str_radix(code_str, 16).map_or(Model::Unknown, Model::from_code)
     }
 
+    #[must_use]
     pub fn capabilities(&self) -> Capabilities {
         self.model().capabilities()
     }
@@ -88,25 +88,24 @@ pub fn info(addr: &str) -> anyhow::Result<DeviceSummary> {
             .map(|n| crate::model::sanitize_display_name(&n))
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| addr.to_string()),
-        connected: field(&out, "Connected:")
-            .map(|v| v == "yes")
-            .unwrap_or(false),
-        trusted: field(&out, "Trusted:").map(|v| v == "yes").unwrap_or(false),
-        paired: field(&out, "Paired:").map(|v| v == "yes").unwrap_or(false),
+        connected: field(&out, "Connected:").is_some_and(|v| v == "yes"),
+        trusted: field(&out, "Trusted:").is_some_and(|v| v == "yes"),
+        paired: field(&out, "Paired:").is_some_and(|v| v == "yes"),
         bonded: field(&out, "Bonded:").map(|v| v == "yes"),
         modalias: field(&out, "Modalias:"),
         icon: field(&out, "Icon:"),
     })
 }
 
+#[must_use]
 pub fn rssi(addr: &str) -> Option<i16> {
     let out = bluetoothctl(&["info", addr]).ok()?;
     field(&out, "RSSI:").and_then(|v| v.parse::<i16>().ok())
 }
 
-/// The addresses in a `bluetoothctl devices` listing. BlueZ 5.86 and
+/// The addresses in a `bluetoothctl devices` listing. `BlueZ` 5.86 and
 /// later print some lines in grey, and an escape code in front of
-/// "Device" made those devices vanish: paired AirPods were then missing
+/// "Device" made those devices vanish: paired `AirPods` were then missing
 /// from `list`, and `pair` did not know them.
 fn device_addresses(out: &str) -> Vec<String> {
     out.lines()
@@ -128,7 +127,7 @@ fn field(out: &str, key: &str) -> Option<String> {
 }
 
 /// How long a connect may take. Some controllers page for well over
-/// half a minute before BlueZ gives up, longer than the CLI waits for
+/// half a minute before `BlueZ` gives up, longer than the CLI waits for
 /// the daemon, so the user saw a timeout instead of the reason.
 pub const CONNECT_LIMIT: Duration = Duration::from_secs(20);
 
@@ -152,7 +151,7 @@ pub fn connect(addr: &str) -> anyhow::Result<()> {
     })
 }
 
-/// The reasons BlueZ gives for a failed connect, in words that say what
+/// The reasons `BlueZ` gives for a failed connect, in words that say what
 /// to do. Without the tool's name in them they count as unavailable.
 fn why_not_connected(reason: &str) -> Option<&'static str> {
     if reason.contains("page-timeout") || reason.contains("Host is down") {
@@ -217,7 +216,7 @@ fn first_adapter() -> Option<String> {
     }
     std::fs::read_dir("/sys/class/bluetooth")
         .ok()?
-        .filter_map(|e| e.ok())
+        .filter_map(std::result::Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .find(|n| n.starts_with("hci") && !n.contains(':'))
 }
@@ -278,7 +277,7 @@ pub fn discover(secs: u32) -> anyhow::Result<Vec<DeviceSummary>> {
     let res = bluetoothctl(&["--timeout", &secs.to_string(), "scan", "on"]);
     if res.is_err() {
         bluetoothctl(&["scan", "on"])?;
-        std::thread::sleep(std::time::Duration::from_secs(secs as u64));
+        std::thread::sleep(std::time::Duration::from_secs(u64::from(secs)));
         let _ = bluetoothctl(&["scan", "off"]);
     }
     let out = bluetoothctl(&["devices"])?;
@@ -319,6 +318,7 @@ fn adapter_pairable() -> Option<bool> {
     field(&out, "Pairable:").map(|v| v == "yes")
 }
 
+#[must_use]
 pub fn to_paired_device(s: &DeviceSummary) -> PairedDevice {
     PairedDevice {
         address: s.address.clone(),
@@ -329,6 +329,7 @@ pub fn to_paired_device(s: &DeviceSummary) -> PairedDevice {
     }
 }
 
+#[must_use]
 pub fn bt_state(s: &DeviceSummary) -> BtState {
     BtState {
         rssi_dbm: rssi(&s.address),
@@ -401,7 +402,7 @@ fn checked(args: &[&str], out: Output) -> anyhow::Result<String> {
         let err = String::from_utf8_lossy(&out.stderr);
         let stdout = String::from_utf8_lossy(&out.stdout);
         let reason = failure_reason(err.trim(), &stdout);
-        anyhow::bail!("bluetoothctl {:?} failed: {}", args, reason);
+        anyhow::bail!("bluetoothctl {args:?} failed: {reason}");
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -440,6 +441,7 @@ fn strip_ansi(line: &str) -> String {
 /// `dbus-send` missing or failing is a backend problem; a device that
 /// did not answer may answer later. Every message from this module that
 /// comes from one of the two names it.
+#[must_use]
 pub fn error_code_for(message: &str) -> crate::ipc::ErrorCode {
     if message.starts_with(CHOOSE) {
         crate::ipc::ErrorCode::Usage
@@ -450,6 +452,7 @@ pub fn error_code_for(message: &str) -> crate::ipc::ErrorCode {
     }
 }
 
+#[must_use]
 pub fn have_bluetoothctl() -> bool {
     Command::new("bluetoothctl")
         .env("LC_ALL", "C")
@@ -457,16 +460,17 @@ pub fn have_bluetoothctl() -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .is_ok_and(|s| s.success())
 }
 
-/// Address of the AirPods to act on, for the audio helpers that need
+/// Address of the `AirPods` to act on, for the audio helpers that need
 /// one to tell their sink from every other Bluetooth device's.
+#[must_use]
 pub fn primary_airpods_address() -> Option<String> {
     primary_airpods().map(|d| d.address)
 }
 
+#[must_use]
 pub fn primary_airpods() -> Option<DeviceSummary> {
     let all = paired_airpods().ok()?;
     all.iter()

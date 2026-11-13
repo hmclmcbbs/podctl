@@ -13,10 +13,12 @@ pub struct Keys {
     pub enc: [u8; 16],
 }
 
+#[must_use]
 pub fn path(mac: &str) -> PathBuf {
     crate::xdg::state_dir().join(format!("keys-{}", mac.replace(':', "")))
 }
 
+#[must_use]
 pub fn load(mac: &str) -> Option<Keys> {
     let text = fs::read_to_string(path(mac)).ok()?;
     let mut irk = None;

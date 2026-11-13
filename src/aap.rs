@@ -24,7 +24,7 @@ pub mod op {
 }
 
 /// IDs that ride inside a `SETTINGS` (0x09) notification.
-/// Confirmed for AirPods Pro 2 USB-C against the LibrePods AAP definitions
+/// Confirmed for `AirPods` Pro 2 USB-C against the `LibrePods` AAP definitions
 /// (`docs/control_commands.md`).
 pub mod setting {
     pub const MIC_MODE: u8 = 0x01; // 0=auto, 1=right, 2=left
@@ -92,6 +92,7 @@ impl Frame {
         }
     }
 
+    #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut buf = Vec::with_capacity(6 + self.payload.len());
         buf.extend_from_slice(&FRAME_MAGIC);
@@ -101,6 +102,7 @@ impl Frame {
         buf
     }
 
+    #[must_use]
     pub fn parse(buf: &[u8]) -> Option<Self> {
         // Outgoing frames use 04 00 04 00, incoming 04 00 04 00 too in steady
         // state; the handshake reply uses 01 00 04 00. Be lenient on byte 0
@@ -125,6 +127,7 @@ pub struct SettingNotice<'a> {
 }
 
 impl<'a> SettingNotice<'a> {
+    #[must_use]
     pub fn parse(frame: &'a Frame) -> Option<Self> {
         if frame.opcode != op::SETTINGS || frame.payload.is_empty() {
             return None;
@@ -139,6 +142,7 @@ impl<'a> SettingNotice<'a> {
 /// Ask the buds for their proximity keys: the identity resolving key
 /// behind their rotating advertisement address, and the key over the
 /// encrypted tail of that advertisement.
+#[must_use]
 pub fn request_keys() -> Frame {
     Frame::new(op::REQUEST_INFO, 0x00, vec![0x05, 0x00])
 }
@@ -156,6 +160,7 @@ pub struct ProximityKeys {
     pub enc: [u8; 16],
 }
 
+#[must_use]
 pub fn parse_keys(payload: &[u8]) -> Option<ProximityKeys> {
     let mut irk = None;
     let mut enc = None;
@@ -183,22 +188,27 @@ pub fn parse_keys(payload: &[u8]) -> Option<ProximityKeys> {
 
 /// Write to a setting. Format: `04 00 04 00 09 00 [id] [value] 00 00 00`.
 /// Used by noise-control / conv-awareness setters.
+#[must_use]
 pub fn write_setting(id: u8, value: u8) -> Frame {
     Frame::new(op::SETTINGS, 0x00, vec![id, value, 0, 0, 0])
 }
 
+#[must_use]
 pub fn set_noise_control(mode: crate::model::Mode) -> Frame {
     write_setting(setting::NOISE_CONTROL, wire::mode_byte(mode))
 }
 
+#[must_use]
 pub fn set_conv_awareness(on: bool) -> Frame {
     write_setting(setting::CONV_AWARE, wire::switch_byte(on))
 }
 
+#[must_use]
 pub fn set_ear_detection(on: bool) -> Frame {
     write_setting(setting::EAR_DETECTION, wire::switch_byte(on))
 }
 
+#[must_use]
 pub fn set_mic_mode(mic: crate::model::MicSelection) -> Frame {
     write_setting(setting::MIC_MODE, wire::mic_byte(mic))
 }
@@ -208,6 +218,7 @@ pub fn set_mic_mode(mic: crate::model::MicSelection) -> Frame {
 pub mod wire {
     use crate::model::{ConvAwareness, MicSelection, Mode};
 
+    #[must_use]
     pub fn mode_byte(mode: Mode) -> u8 {
         match mode {
             Mode::Off => 1,
@@ -217,6 +228,7 @@ pub mod wire {
         }
     }
 
+    #[must_use]
     pub fn mode_from_byte(b: u8) -> Option<Mode> {
         Some(match b {
             1 => Mode::Off,
@@ -233,6 +245,7 @@ pub mod wire {
     pub const AUTO_ANC_STOPS: [(&str, u8); 3] =
         [("less-noise", 100), ("default", 50), ("more-noise", 0)];
 
+    #[must_use]
     pub fn auto_anc_stop(level: u8) -> u8 {
         match level {
             0..=24 => 0,
@@ -241,6 +254,7 @@ pub mod wire {
         }
     }
 
+    #[must_use]
     pub fn auto_anc_name(b: u8) -> &'static str {
         let stop = auto_anc_stop(b);
         AUTO_ANC_STOPS
@@ -251,10 +265,12 @@ pub mod wire {
 
     /// Every on/off setting: 1 is on, 2 is off, 0 is neither — unlike
     /// the mic selection, where 0 is a value.
+    #[must_use]
     pub fn switch_byte(on: bool) -> u8 {
         if on { 1 } else { 2 }
     }
 
+    #[must_use]
     pub fn switch_from_byte(b: u8) -> Option<bool> {
         match b {
             1 => Some(true),
@@ -263,10 +279,12 @@ pub mod wire {
         }
     }
 
+    #[must_use]
     pub fn conv_byte(conv: ConvAwareness) -> u8 {
         switch_byte(conv == ConvAwareness::On)
     }
 
+    #[must_use]
     pub fn conv_from_byte(b: u8) -> Option<ConvAwareness> {
         switch_from_byte(b).map(|on| {
             if on {
@@ -277,6 +295,7 @@ pub mod wire {
         })
     }
 
+    #[must_use]
     pub fn mic_byte(mic: MicSelection) -> u8 {
         match mic {
             MicSelection::Auto => 0,
@@ -285,6 +304,7 @@ pub mod wire {
         }
     }
 
+    #[must_use]
     pub fn mic_from_byte(b: u8) -> Option<MicSelection> {
         Some(match b {
             0 => MicSelection::Auto,
@@ -360,6 +380,7 @@ pub struct BatteryComponent {
 
 /// Decode a BATTERY notification payload (everything after `04 00 04 00 04 00`).
 /// Layout: `[count] ([component] 01 [level] [status] 01) × count`.
+#[must_use]
 pub fn parse_battery(payload: &[u8]) -> Vec<BatteryComponent> {
     if payload.is_empty() {
         return Vec::new();
@@ -387,9 +408,10 @@ pub fn parse_battery(payload: &[u8]) -> Vec<BatteryComponent> {
     out
 }
 
-/// Decode an EAR_DETECTION (0x06) notification payload.
+/// Decode an `EAR_DETECTION` (0x06) notification payload.
 /// Layout: `[primary] [secondary]` where primary is the bud currently
 /// driving audio. Returns `(primary_status, secondary_status)` raw bytes.
+#[must_use]
 pub fn parse_ear(payload: &[u8]) -> Option<(u8, u8)> {
     if payload.len() < 2 {
         return None;
@@ -409,6 +431,7 @@ fn ear_status_from_byte(b: u8) -> crate::model::EarStatus {
 /// Apple's model number (`A3047`) from the device info the buds send
 /// on connect: NUL-separated strings, the name first and the model
 /// number after it. The serial numbers further on are not read.
+#[must_use]
 pub fn parse_model_number(payload: &[u8]) -> Option<String> {
     let fields: Vec<&[u8]> = payload.split(|b| *b == 0).collect();
     fields.windows(2).find_map(|pair| {
@@ -420,6 +443,7 @@ pub fn parse_model_number(payload: &[u8]) -> Option<String> {
     })
 }
 
+#[must_use]
 pub fn parse_in_ear(payload: &[u8]) -> Option<crate::model::InEar> {
     if payload.len() < 2 {
         return None;
@@ -430,6 +454,7 @@ pub fn parse_in_ear(payload: &[u8]) -> Option<crate::model::InEar> {
     })
 }
 
+#[must_use]
 pub fn parse_press(payload: &[u8]) -> Option<(crate::model::Side, crate::model::PressKind)> {
     if payload.len() < 2 {
         return None;
@@ -453,6 +478,7 @@ pub const APPLE_COMPANY_ID: u16 = 0x004C;
 pub const PROXIMITY_PAIR_TYPE: u8 = 0x07;
 pub const PROXIMITY_PAIR_LEN: u8 = 0x19;
 
+#[must_use]
 pub fn parse_proximity_pair(data: &[u8]) -> Option<u16> {
     if data.len() < 8 {
         return None;

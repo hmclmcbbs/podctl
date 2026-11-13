@@ -19,15 +19,16 @@ pub struct CardInfo {
     pub codec: Option<String>,
 }
 
-/// PipeWire and PulseAudio name a device's sink and card after its
+/// `PipeWire` and `PulseAudio` name a device's sink and card after its
 /// address: `bluez_output.AA_BB_CC_DD_EE_01.1` (the suffix differs
-/// between WirePlumber versions), `bluez_card.AA_BB_CC_DD_EE_01`.
+/// between `WirePlumber` versions), `bluez_card.AA_BB_CC_DD_EE_01`.
 fn bluez_prefix(kind: &str, addr: &str) -> String {
     format!("{kind}.{}.", addr.replace(':', "_"))
 }
 
 /// The sink of the device at `addr`, or `None` when it has none — it is
 /// disconnected, or its card sits in the `off` profile.
+#[must_use]
 pub fn sink_for(addr: &str) -> Option<SinkInfo> {
     let (out, default) = short_sinks(true)?;
     pick_sink(&out, addr, default.as_deref())
@@ -47,18 +48,21 @@ fn short_sinks(with_default: bool) -> Option<(String, Option<String>)> {
 const EQ_CHAIN_SINK: &str = "airpods_eq_sink";
 
 /// Sinks podctl puts in front of the buds. While one of these is the default
-/// sink, what the user hears still comes out of the AirPods, so anything that
-/// asks "is the AirPods the output" has to say yes.
+/// sink, what the user hears still comes out of the `AirPods`, so anything that
+/// asks "is the `AirPods` the output" has to say yes.
+#[must_use]
 pub fn is_chain_sink(name: &str) -> bool {
     name.starts_with(EQ_CHAIN_SINK) || name == "podctl_surround"
 }
 
 /// The volume a sink is at, in percent.
+#[must_use]
 pub fn volume_percent(name: &str) -> Option<u8> {
     parse_sink_volume_percent(name)
 }
 
 /// A sink by its node name.
+#[must_use]
 pub fn sink_by_name(name: &str) -> Option<SinkInfo> {
     let (out, default) = short_sinks(true)?;
     out.lines().find_map(|line| {
@@ -75,6 +79,7 @@ pub fn sink_by_name(name: &str) -> Option<SinkInfo> {
 }
 
 /// Whether a sink with this node name exists right now.
+#[must_use]
 pub fn has_sink(name: &str) -> bool {
     sink_by_name(name).is_some()
 }
@@ -82,6 +87,7 @@ pub fn has_sink(name: &str) -> bool {
 /// The EQ chain's current sink. Chains are named `<prefix>.<generation>` so a
 /// replacement can run beside the old one; the default one wins, otherwise
 /// the newest generation does.
+#[must_use]
 pub fn chain_sink(addr: &str) -> Option<SinkInfo> {
     let (out, default) = short_sinks(true)?;
     parse_chain_sink(&out, default.as_deref(), addr)
@@ -127,6 +133,7 @@ fn parse_chain_sink(out: &str, default: Option<&str>, addr: &str) -> Option<Sink
 }
 
 /// The current chain sink's node name, for anything that has to point at it.
+#[must_use]
 pub fn chain_sink_name() -> Option<String> {
     chain_sink("").map(|s| s.name)
 }
@@ -196,12 +203,14 @@ fn pick_sink(out: &str, addr: &str, default: Option<&str>) -> Option<SinkInfo> {
 }
 
 /// Whether that device's sink is actually playing something right now
-/// (PipeWire reports `RUNNING`; idle and suspended sinks carry no audio).
+/// (`PipeWire` reports `RUNNING`; idle and suspended sinks carry no audio).
+#[must_use]
 pub fn sink_running_for(addr: &str) -> bool {
     sink_state_for(addr) == Some(true)
 }
 
 /// Whether the device's sink is running, or `None` without one.
+#[must_use]
 pub fn sink_state_for(addr: &str) -> Option<bool> {
     let out = pactl(&["list", "sinks", "short"]).ok()?;
     sink_state(&out, addr)
@@ -220,7 +229,8 @@ fn sink_state(out: &str, addr: &str) -> Option<bool> {
 /// The card of the device at `addr`. Looked up by name rather than
 /// through its sink: in the `off` profile there is no sink, and deriving
 /// one from the other left `profile`, `codec` and `latency` with
-/// "no AirPods card found" and no way back.
+/// "no `AirPods` card found" and no way back.
+#[must_use]
 pub fn card_for(addr: &str) -> Option<CardInfo> {
     let target = format!("bluez_card.{}", addr.replace(':', "_"));
     let out = pactl(&["list", "cards"]).ok()?;
@@ -345,7 +355,9 @@ fn extract_address(name: &str) -> Option<String> {
 }
 
 fn extract_codec(profile: &str) -> Option<String> {
-    profile.strip_prefix("a2dp-sink-").map(|s| s.to_string())
+    profile
+        .strip_prefix("a2dp-sink-")
+        .map(std::string::ToString::to_string)
 }
 
 pub fn default_sink_name() -> anyhow::Result<String> {
@@ -358,7 +370,7 @@ pub fn set_volume(sink: &SinkInfo, percent: u8) -> anyhow::Result<()> {
 }
 
 /// Volume in tenths of a percent, for fades finer than whole steps.
-/// Written as a raw PulseAudio value (65536 = 100 %) so no decimal
+/// Written as a raw `PulseAudio` value (65536 = 100 %) so no decimal
 /// separator is involved.
 pub fn set_volume_tenths(sink: &SinkInfo, tenths: u16) -> anyhow::Result<()> {
     let raw = u32::from(tenths) * 65536 / 1000;
@@ -427,11 +439,15 @@ pub fn set_codec(card: &CardInfo, codec: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[must_use]
 pub fn available_codecs(card: &CardInfo) -> Vec<String> {
     let mut out: Vec<String> = card
         .profiles
         .iter()
-        .filter_map(|p| p.strip_prefix("a2dp-sink-").map(|c| c.to_string()))
+        .filter_map(|p| {
+            p.strip_prefix("a2dp-sink-")
+                .map(std::string::ToString::to_string)
+        })
         .collect();
     if let Some(running) = &card.codec
         && !out.iter().any(|c| c == running)
@@ -444,7 +460,7 @@ pub fn available_codecs(card: &CardInfo) -> Vec<String> {
 }
 
 pub fn set_latency_offset(card: &CardInfo, ms: i32) -> anyhow::Result<()> {
-    let usec = (ms as i64).saturating_mul(1_000).to_string();
+    let usec = i64::from(ms).saturating_mul(1_000).to_string();
     let _ = pactl(&[
         "set-port-latency-offset",
         &card.name,
@@ -460,6 +476,7 @@ pub fn set_latency_offset(card: &CardInfo, ms: i32) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[must_use]
 pub fn snapshot(addr: &str) -> AudioState {
     let Some(sink) = sink_for(addr) else {
         return AudioState::default();
@@ -505,9 +522,7 @@ fn parse_sink_volume_percent(name: &str) -> Option<u8> {
 }
 
 fn parse_sink_mute(name: &str) -> bool {
-    pactl(&["get-sink-mute", name])
-        .map(|s| s.contains("yes"))
-        .unwrap_or(false)
+    pactl(&["get-sink-mute", name]).is_ok_and(|s| s.contains("yes"))
 }
 
 fn pactl(args: &[&str]) -> anyhow::Result<String> {
@@ -530,9 +545,10 @@ fn pactl(args: &[&str]) -> anyhow::Result<String> {
 }
 
 /// A command that writes raw s16le samples of everything playing to
-/// `sink` on stdout. `pw-record` captures the sink directly; PipeWire's
+/// `sink` on stdout. `pw-record` captures the sink directly; `PipeWire`'s
 /// pulse `.monitor` source hands `parec` silence for Bluetooth sinks, so
-/// that route is only the fallback on a plain PulseAudio box.
+/// that route is only the fallback on a plain `PulseAudio` box.
+#[must_use]
 pub fn capture_cmd(sink: &str, rate: u32, channels: u32) -> Option<Command> {
     if have("pw-record") {
         let mut c = Command::new("pw-record");
@@ -561,13 +577,13 @@ fn have(bin: &str) -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .is_ok_and(|s| s.success())
 }
 
 /// What to say when there is no sink or card to act on: a missing
 /// `pactl` (Debian's `pipewire-pulse` does not bring it along) is a
-/// different problem from disconnected AirPods.
+/// different problem from disconnected `AirPods`.
+#[must_use]
 pub fn nothing_to_act_on(what: &str) -> String {
     if have_pactl() {
         format!("no AirPods {what} found — connect them first.")
@@ -580,8 +596,9 @@ pub fn nothing_to_act_on(what: &str) -> String {
 
 /// Which kind of failure an audio error is. `pactl` missing or failing
 /// is a backend problem; a sink that is not there may be there once the
-/// AirPods are connected. Every message from this module that comes
+/// `AirPods` are connected. Every message from this module that comes
 /// from `pactl` names it.
+#[must_use]
 pub fn error_code_for(message: &str) -> crate::ipc::ErrorCode {
     if message.contains("pactl") {
         crate::ipc::ErrorCode::Backend
@@ -590,6 +607,7 @@ pub fn error_code_for(message: &str) -> crate::ipc::ErrorCode {
     }
 }
 
+#[must_use]
 pub fn have_pactl() -> bool {
     Command::new("pactl")
         .env("LC_ALL", "C")
@@ -597,8 +615,7 @@ pub fn have_pactl() -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .is_ok_and(|s| s.success())
 }
 
 #[cfg(test)]

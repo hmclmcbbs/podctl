@@ -1,4 +1,4 @@
-//! `podctl meter` — live RMS / peak meter on the AirPods playback sink.
+//! `podctl meter` — live RMS / peak meter on the `AirPods` playback sink.
 //!
 //! Captures the sink (see `audio::capture_cmd`), reads s16le samples,
 //! computes RMS + peak per window, and prints dBFS.
@@ -60,14 +60,15 @@ pub fn run(args: &[String], json: bool, pretty: bool) -> i32 {
     };
     let mut stdout = child.stdout.take().expect("capture stdout piped");
 
-    let samples_per_window = (SAMPLE_RATE as u64 * interval_ms / 1000) as usize * CHANNELS as usize;
+    let samples_per_window =
+        (u64::from(SAMPLE_RATE) * interval_ms / 1000) as usize * CHANNELS as usize;
     let bytes_per_window = samples_per_window * 2;
     let mut buf = vec![0u8; bytes_per_window];
 
     let isatty = unsafe { libc_isatty(1) != 0 };
     let bar_width: usize = 36;
 
-    let warmup = (SAMPLE_RATE as u64 * WARMUP_MS / 1000) as usize * CHANNELS as usize * 2;
+    let warmup = (u64::from(SAMPLE_RATE) * WARMUP_MS / 1000) as usize * CHANNELS as usize * 2;
     let _ = stdout.read_exact(&mut vec![0u8; warmup]);
 
     loop {
@@ -140,7 +141,7 @@ fn rms_peak(buf: &[u8]) -> (f64, f64) {
         if av > peak {
             peak = av;
         }
-        sum_sq += (v as f64) * (v as f64);
+        sum_sq += f64::from(v) * f64::from(v);
         n += 1;
     }
     let rms = if n > 0 {
@@ -148,7 +149,7 @@ fn rms_peak(buf: &[u8]) -> (f64, f64) {
     } else {
         0.0
     };
-    (rms, peak as f64)
+    (rms, f64::from(peak))
 }
 
 fn to_dbfs(v: f64) -> f64 {
@@ -172,7 +173,7 @@ fn bar(db: f64, width: usize) -> String {
     s
 }
 
-/// The sink of the paired AirPods. Any other Bluetooth sink — a
+/// The sink of the paired `AirPods`. Any other Bluetooth sink — a
 /// speaker, a headset — is somebody else's audio.
 fn find_airpods_sink() -> Option<String> {
     let addr = podctl::bluez::primary_airpods_address()?;

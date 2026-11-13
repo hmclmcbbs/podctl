@@ -44,17 +44,15 @@ pub async fn serve(daemon: Arc<Daemon>) -> anyhow::Result<()> {
     let listener = match UnixListener::bind(&path) {
         Ok(l) => l,
         Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-            match UnixStream::connect(&path).await {
-                Ok(_) => anyhow::bail!(
+            if UnixStream::connect(&path).await.is_ok() {
+                anyhow::bail!(
                     "another podctld is already listening on {} — stop it first",
                     path.display()
-                ),
-                Err(_) => {
-                    debug!(path = %path.display(), "removing stale socket");
-                    std::fs::remove_file(&path)?;
-                    UnixListener::bind(&path)?
-                }
+                )
             }
+            debug!(path = %path.display(), "removing stale socket");
+            std::fs::remove_file(&path)?;
+            UnixListener::bind(&path)?
         }
         Err(e) => return Err(e.into()),
     };

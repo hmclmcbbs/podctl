@@ -38,6 +38,7 @@ impl Cmd {
     /// How the arguments read in the help: `<on|off>`, `[on|off]`. A
     /// label that already carries its own brackets or quotes is left
     /// alone.
+    #[must_use]
     pub fn args_label(&self) -> String {
         let mut parts: Vec<String> = self
             .args
@@ -59,20 +60,24 @@ impl Cmd {
     }
 
     /// How many positional arguments the verb takes at most.
+    #[must_use]
     pub fn max_args(&self) -> usize {
         self.args.len()
     }
 
     /// How many it needs.
+    #[must_use]
     pub fn min_args(&self) -> usize {
         self.args.iter().filter(|a| a.required).count()
     }
 
+    #[must_use]
     pub fn matches(&self, word: &str) -> bool {
         self.name == word || self.aliases.contains(&word)
     }
 
     /// Choices for the n-th positional argument, for the completions.
+    #[must_use]
     pub fn values_at(&self, index: usize) -> &'static [&'static str] {
         self.args.get(index).map(|a| a.values).unwrap_or(&[])
     }
@@ -250,11 +255,13 @@ pub const COMMANDS: &[Cmd] = &[
 /// Flags every verb takes.
 pub const GLOBAL_FLAGS: &[&str] = &["--json", "--pretty", "--verbose", "-v", "--help", "-h"];
 
+#[must_use]
 pub fn find(word: &str) -> Option<&'static Cmd> {
     COMMANDS.iter().find(|c| c.matches(word))
 }
 
 /// Every name and alias, for the completions and the man-page test.
+#[must_use]
 pub fn words() -> Vec<&'static str> {
     let mut out = Vec::new();
     for c in COMMANDS {
@@ -266,6 +273,7 @@ pub fn words() -> Vec<&'static str> {
 
 /// The closest command name to a typo, if one is close enough to be
 /// worth suggesting.
+#[must_use]
 pub fn suggest(word: &str) -> Option<&'static str> {
     let lower = word.to_ascii_lowercase();
     // (distance, length delta, name): on a tie prefer the name whose length

@@ -1,6 +1,6 @@
-//! RNNoise speech denoising, loaded at runtime.
+//! `RNNoise` speech denoising, loaded at runtime.
 //!
-//! RNNoise works on mono 48 kHz frames of 480 samples, which is exactly one
+//! `RNNoise` works on mono 48 kHz frames of 480 samples, which is exactly one
 //! AAC-ELD access unit here, so no resampling is needed. If the library is
 //! missing the microphone keeps working without denoising.
 
@@ -69,7 +69,7 @@ impl Denoiser {
         while i < pcm.len() {
             let n = (pcm.len() - i).min(FRAME);
             for (k, slot) in input.iter_mut().enumerate().take(n) {
-                *slot = pcm[i + k] as f32 / 32768.0;
+                *slot = f32::from(pcm[i + k]) / 32768.0;
             }
             for slot in input.iter_mut().skip(n) {
                 *slot = 0.0;

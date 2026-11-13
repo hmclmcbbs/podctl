@@ -1,6 +1,6 @@
 //! Resolving a Bluetooth resolvable private address (RPA).
 //!
-//! AirPods advertise under an address that changes whenever the case is
+//! `AirPods` advertise under an address that changes whenever the case is
 //! opened. Only the identity resolving key (IRK) of that pair tells our
 //! advertisements from the next person's.
 
@@ -9,6 +9,7 @@ use crate::aes;
 /// The `ah` hash from the Core Specification, Vol 3 Part H 2.2.2:
 /// AES-128 over the 24-bit input padded to a block, keyed with the IRK,
 /// keeping the low 24 bits.
+#[must_use]
 pub fn ah(irk: &[u8; 16], prand: [u8; 3]) -> [u8; 3] {
     let mut m = [0u8; 16];
     m[13..].copy_from_slice(&prand);
@@ -17,8 +18,9 @@ pub fn ah(irk: &[u8; 16], prand: [u8; 3]) -> [u8; 3] {
 }
 
 /// Whether `addr` is a resolvable private address belonging to `irk`.
-/// `addr` is most-significant byte first, as BlueZ prints it: the top
+/// `addr` is most-significant byte first, as `BlueZ` prints it: the top
 /// three bytes are `prand`, the bottom three the hash to check.
+#[must_use]
 pub fn resolves(irk: &[u8; 16], addr: [u8; 6]) -> bool {
     // Bits 7..6 of the most significant byte mark an RPA (0b01).
     if addr[0] >> 6 != 0b01 {
@@ -29,6 +31,7 @@ pub fn resolves(irk: &[u8; 16], addr: [u8; 6]) -> bool {
 }
 
 /// Parse `AA:BB:CC:DD:EE:FF` into bytes, most significant first.
+#[must_use]
 pub fn parse_addr(s: &str) -> Option<[u8; 6]> {
     let mut out = [0u8; 6];
     let mut parts = s.split(':');
@@ -39,8 +42,8 @@ pub fn parse_addr(s: &str) -> Option<[u8; 6]> {
 }
 
 /// The plaintext part of Apple's proximity-pairing advertisement, as it
-/// arrives in BlueZ manufacturer data for company 0x004C. Byte meanings
-/// were read off captures from AirPods Pro 2 USB-C; the last 16 bytes are
+/// arrives in `BlueZ` manufacturer data for company 0x004C. Byte meanings
+/// were read off captures from `AirPods` Pro 2 USB-C; the last 16 bytes are
 /// encrypted and not touched here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Advert {
@@ -68,6 +71,7 @@ pub struct Pod {
 
 const APPLE_PROXIMITY: u8 = 0x07;
 
+#[must_use]
 pub fn parse_advert(data: &[u8]) -> Option<Advert> {
     if data.len() < 11 || data[0] != APPLE_PROXIMITY {
         return None;

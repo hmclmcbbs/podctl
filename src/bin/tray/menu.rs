@@ -138,7 +138,7 @@ impl Menu {
         let before = self
             .shown
             .lock()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .replace(now.clone());
         let new = flatten(tree(now, self.left_click));
         let Some(before) = before else {
@@ -192,7 +192,10 @@ impl Menu {
 
     /// A host that just appeared has seen nothing yet.
     pub fn forget_shown(&self) {
-        *self.shown.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *self
+            .shown
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 }
 
@@ -330,7 +333,7 @@ impl Menu {
                 },
             ),
             OUT_DEFAULT if !s.audio.is_default_sink => {
-                ipc::dispatch("Making them the default output", Request::MakeDefaultSink)
+                ipc::dispatch("Making them the default output", Request::MakeDefaultSink);
             }
             EAR => ipc::dispatch(
                 "Ear detection",
@@ -393,11 +396,13 @@ impl Menu {
             }
             SURROUND => {
                 tokio::spawn(async move {
-                    let result = tokio::task::spawn_blocking(|| {
-                        if podctl::surround::is_running() {
-                            podctl::surround::disable()
-                        } else {
+                    let turning_on = !podctl::surround::is_running();
+                    let _ = podctl::config::set_surround(turning_on);
+                    let result = tokio::task::spawn_blocking(move || {
+                        if turning_on {
                             podctl::surround::enable()
+                        } else {
+                            podctl::surround::disable()
                         }
                     })
                     .await;
@@ -412,8 +417,7 @@ impl Menu {
                 let level = AUTO_ANC_STEPS
                     .iter()
                     .find(|(i, _)| *i == id)
-                    .map(|(_, level)| *level)
-                    .unwrap_or(50);
+                    .map_or(50, |(_, level)| *level);
                 ipc::dispatch(
                     "Changing the adaptive level",
                     Request::SetAutoAncLevel { level },
@@ -423,8 +427,7 @@ impl Menu {
                 let value = BALANCE_STEPS
                     .iter()
                     .find(|(i, _)| *i == id)
-                    .map(|(_, v)| *v)
-                    .unwrap_or(0);
+                    .map_or(0, |(_, v)| *v);
                 let cfg = podctl::config::load();
                 let _ = podctl::config::set_balance(value);
                 ipc::dispatch(
@@ -695,8 +698,7 @@ fn tree(s: &TrayState, left_click: LeftClick) -> Vec<Node> {
                     "自适应降噪：{}",
                     s.settings
                         .auto_anc_level
-                        .map(|v| v.to_string())
-                        .unwrap_or_else(|| "默认".into())
+                        .map_or_else(|| "默认".into(), |v| v.to_string())
                 ),
                 true,
             )
@@ -932,7 +934,7 @@ trait Shown {
 }
 
 impl Shown for Props {
-    /// Always said out loud: a host that rebuilds from GetLayout keeps a
+    /// Always said out loud: a host that rebuilds from `GetLayout` keeps a
     /// stale "false" when the key is simply left out.
     fn shown(mut self, visible: bool) -> Self {
         self.insert("visible".into(), bool_v(visible));

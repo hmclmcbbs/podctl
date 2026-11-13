@@ -1,0 +1,63 @@
+name = "AirPods Pro · crinacle"
+description = "AutoEq parametric EQ from the crinacle measurement (FluidEQ / AutoEq dataset)"
+preamp = -6.0
+
+[[bands]]
+type = "lowshelf"
+freq = 105.0
+q = 0.70
+gain = 2.6
+
+[[bands]]
+type = "peaking"
+freq = 514.0
+q = 0.68
+gain = -4.4
+
+[[bands]]
+type = "peaking"
+freq = 8903.0
+q = 1.66
+gain = 6.0
+
+[[bands]]
+type = "peaking"
+freq = 183.0
+q = 0.77
+gain = 2.0
+
+[[bands]]
+type = "peaking"
+freq = 4613.0
+q = 2.46
+gain = 3.4
+
+[[bands]]
+type = "highshelf"
+freq = 10000.0
+q = 0.70
+gain = -0.5
+
+[[bands]]
+type = "peaking"
+freq = 1517.0
+q = 2.33
+gain = -1.0
+
+[[bands]]
+type = "peaking"
+freq = 929.0
+q = 2.75
+gain = 1.2
+
+[[bands]]
+type = "peaking"
+freq = 44.0
+q = 2.16
+gain = -0.5
+
+[[bands]]
+type = "peaking"
+freq = 618.0
+q = 2.86
+gain = -0.5

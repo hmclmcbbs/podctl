@@ -118,12 +118,11 @@ async fn run() -> ExitCode {
 
     // One popup process at a time, or a service + a stray manual run
     // would each pop their own window. The flock releases on exit.
-    let _lock = match single_instance() {
-        Some(f) => f,
-        None => {
-            info!("another instance already holds the lock — exiting");
-            return ExitCode::SUCCESS;
-        }
+    let _lock = if let Some(f) = single_instance() {
+        f
+    } else {
+        info!("another instance already holds the lock — exiting");
+        return ExitCode::SUCCESS;
     };
 
     let pick = BackendPick {
@@ -169,8 +168,8 @@ async fn run() -> ExitCode {
     let render = thread::spawn(move || render_loop(rx, &pick, &dark, &calm, hold));
 
     tokio::select! {
-        _ = watch(&tx, visible) => {}
-        _ = await_term() => {}
+        () = watch(&tx, visible) => {}
+        () = await_term() => {}
     }
 
     let _ = tx.send(Cmd::Quit);
@@ -218,8 +217,8 @@ impl LockState {
     }
 }
 
-/// logind's LockedHint is the reliable answer where the desktop sets it
-/// (KDE, GNOME); the ScreenSaver service covers the rest.
+/// logind's `LockedHint` is the reliable answer where the desktop sets it
+/// (KDE, GNOME); the `ScreenSaver` service covers the rest.
 async fn session_locked() -> bool {
     if let Ok(conn) = zbus::Connection::system().await
         && let Ok(p) = zbus::Proxy::new(
@@ -385,8 +384,8 @@ fn changing(old: Pod, new: Pod, ms: f32) -> anim::Gauge {
     if let (Some(o), Some(n)) = (old.level, new.level)
         && o != n
     {
-        let shown = o as f32 + (n as f32 - o as f32) * anim::tween(ms);
-        g.fill = if n == 0 { 1.0 } else { shown / n as f32 };
+        let shown = f32::from(o) + (f32::from(n) - f32::from(o)) * anim::tween(ms);
+        g.fill = if n == 0 { 1.0 } else { shown / f32::from(n) };
         g.text = anim::digits(ms);
         g.prev = Some(o);
     }
@@ -649,7 +648,7 @@ impl Card {
         if pose.alpha < 1.0 {
             let a = (pose.alpha.clamp(0.0, 1.0) * 256.0) as u32;
             for b in &mut self.frame {
-                *b = ((*b as u32 * a) >> 8) as u8;
+                *b = ((u32::from(*b) * a) >> 8) as u8;
             }
         }
     }
@@ -676,7 +675,7 @@ impl Card {
         };
         // Less motion: the button switches at once.
         self.lit_at = if self.calm {
-            now - Duration::from_secs(1)
+            now.checked_sub(Duration::from_secs(1)).unwrap()
         } else {
             now
         };
@@ -779,8 +778,7 @@ fn labels(snap: &Snapshot) -> (String, String) {
         parts.join(" · ")
     } else if snap.connected {
         snap.mode
-            .map(render::mode_label)
-            .unwrap_or(podctl::zh::CONNECTED)
+            .map_or(podctl::zh::CONNECTED, render::mode_label)
             .to_string()
     } else {
         podctl::zh::DISCONNECTED.into()
@@ -930,98 +928,97 @@ fn show_cycle(
     debug!(frames, ms = ms_since(t0), "entry");
     let mut clicked = false;
 
-    let outcome = match stop {
-        Some(o) => o,
-        None => {
-            pose = Pose::REST;
-            let mut timer = Hold::new(Instant::now(), hold);
-            let mut o = Outcome::Done;
-            let mut settled = false;
-            // Nothing moves while the bubble stands still, so it waits
-            // for the next command instead of pushing the same frame
-            // sixty times a second: that was ~340 commits per bubble,
-            // and on X11 a full 260 kB upload plus a shape change each
-            // time.
-            'hold: loop {
-                let mut redraw = false;
-                for ev in be.input() {
-                    debug!(?ev, "pointer");
-                    let now = Instant::now();
-                    match ev {
-                        Input::Hover(true) => timer.pause(now),
-                        Input::Hover(false) => {
-                            timer.resume(now);
-                            redraw |= card.set_hover(false);
-                        }
-                        Input::OverClose(on) => redraw |= card.set_hover(on),
-                        Input::Click => {
-                            info!("hiding: clicked");
-                            clicked = true;
-                            break 'hold;
-                        }
+    let outcome = if let Some(o) = stop {
+        o
+    } else {
+        pose = Pose::REST;
+        let mut timer = Hold::new(Instant::now(), hold);
+        let mut o = Outcome::Done;
+        let mut settled = false;
+        // Nothing moves while the bubble stands still, so it waits
+        // for the next command instead of pushing the same frame
+        // sixty times a second: that was ~340 commits per bubble,
+        // and on X11 a full 260 kB upload plus a shape change each
+        // time.
+        'hold: loop {
+            let mut redraw = false;
+            for ev in be.input() {
+                debug!(?ev, "pointer");
+                let now = Instant::now();
+                match ev {
+                    Input::Hover(true) => timer.pause(now),
+                    Input::Hover(false) => {
+                        timer.resume(now);
+                        redraw |= card.set_hover(false);
+                    }
+                    Input::OverClose(on) => redraw |= card.set_hover(on),
+                    Input::Click => {
+                        info!("hiding: clicked");
+                        clicked = true;
+                        break 'hold;
                     }
                 }
-                if redraw && push(be.as_mut(), &mut card, Pose::REST).is_err() {
-                    let _ = be.close();
-                    return o;
-                }
-                // Values still coming in are drawn frame by frame; the
-                // first still frame after them is the card drawn whole.
-                let settling = moves && card.settling(Instant::now());
-                if settling || !settled {
-                    if push(be.as_mut(), &mut card, Pose::REST).is_err() {
-                        let _ = be.close();
-                        return o;
-                    }
-                    settled = !settling;
-                    if settling {
-                        be.wait_frame();
-                    }
-                }
-                let wait = match timer.left(Instant::now()) {
-                    Some(d) if d.is_zero() => {
-                        info!("hiding: time is up");
-                        break;
-                    }
-                    _ if settling => Duration::ZERO,
-                    Some(d) => d.min(INPUT_SLICE),
-                    None => INPUT_SLICE,
-                };
-                let cmd = match rx.recv_timeout(wait) {
-                    Ok(c) => c,
-                    Err(RecvTimeoutError::Timeout) => continue,
-                    Err(RecvTimeoutError::Disconnected) => {
-                        o = Outcome::Quit;
-                        break;
-                    }
-                };
-                let mut reset = match apply(cmd, &mut card, be.as_mut()) {
-                    Applied::Redrawn { reset } => reset,
-                    Applied::Stop(s) => {
-                        o = s;
-                        break;
-                    }
-                };
-                // Whatever else is queued belongs to the same redraw.
-                match drain(rx, &mut card, be.as_mut()) {
-                    Drained::Stop(s) => {
-                        o = s;
-                        break;
-                    }
-                    Drained::ResetHold => reset = true,
-                    Drained::Continue => {}
-                }
-                if reset {
-                    timer.restart(Instant::now(), hold);
-                }
-                settled = false;
+            }
+            if redraw && push(be.as_mut(), &mut card, Pose::REST).is_err() {
+                let _ = be.close();
+                return o;
+            }
+            // Values still coming in are drawn frame by frame; the
+            // first still frame after them is the card drawn whole.
+            let settling = moves && card.settling(Instant::now());
+            if settling || !settled {
                 if push(be.as_mut(), &mut card, Pose::REST).is_err() {
                     let _ = be.close();
                     return o;
                 }
+                settled = !settling;
+                if settling {
+                    be.wait_frame();
+                }
             }
-            o
+            let wait = match timer.left(Instant::now()) {
+                Some(d) if d.is_zero() => {
+                    info!("hiding: time is up");
+                    break;
+                }
+                _ if settling => Duration::ZERO,
+                Some(d) => d.min(INPUT_SLICE),
+                None => INPUT_SLICE,
+            };
+            let cmd = match rx.recv_timeout(wait) {
+                Ok(c) => c,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => {
+                    o = Outcome::Quit;
+                    break;
+                }
+            };
+            let mut reset = match apply(cmd, &mut card, be.as_mut()) {
+                Applied::Redrawn { reset } => reset,
+                Applied::Stop(s) => {
+                    o = s;
+                    break;
+                }
+            };
+            // Whatever else is queued belongs to the same redraw.
+            match drain(rx, &mut card, be.as_mut()) {
+                Drained::Stop(s) => {
+                    o = s;
+                    break;
+                }
+                Drained::ResetHold => reset = true,
+                Drained::Continue => {}
+            }
+            if reset {
+                timer.restart(Instant::now(), hold);
+            }
+            settled = false;
+            if push(be.as_mut(), &mut card, Pose::REST).is_err() {
+                let _ = be.close();
+                return o;
+            }
         }
+        o
     };
 
     if clicked && !calm && moves {
@@ -1107,7 +1104,7 @@ async fn serve(
     loop {
         let tick = pending_open.map(tokio::time::Instant::from_std);
         tokio::select! {
-            _ = async { sleep_until(tick.unwrap()).await }, if tick.is_some() => {
+            () = async { sleep_until(tick.unwrap()).await }, if tick.is_some() => {
                 pending_open = None;
                 info!("showing: case opened");
                 let _ = tx.send(Cmd::Show(snap.clone()));
@@ -1241,7 +1238,7 @@ fn handle_event(
         }
         Event::ShowPopup => {
             info!("showing: asked for");
-            show_now(tx, snap, pending_open, shown_until, visible)
+            show_now(tx, snap, pending_open, shown_until, visible);
         }
         Event::Disconnected => {
             snap.connected = false;
@@ -1416,7 +1413,11 @@ fn frame_at(art: Art, theme: &Theme, scale: f32, at: &str) -> Result<tiny_skia::
     let now = Instant::now();
     let back = |ms: f32| {
         let d = Duration::from_secs_f32(ms.abs() / 1000.0);
-        if ms >= 0.0 { now - d } else { now + d }
+        if ms >= 0.0 {
+            now.checked_sub(d).unwrap()
+        } else {
+            now + d
+        }
     };
     let moving = match phase {
         "entry" => {
@@ -1468,7 +1469,7 @@ fn demo(
             let steps: [(u64, Change); 4] = [
                 (1100, |s| s.case.charging = true),
                 (2000, |s| {
-                    (s.left.level, s.right.level) = (Some(78), Some(76))
+                    (s.left.level, s.right.level) = (Some(78), Some(76));
                 }),
                 (2900, |s| s.left.level = Some(18)),
                 (4200, |s| s.left.level = Some(76)),
@@ -1599,7 +1600,7 @@ mod tests {
                 &mut until,
                 &mut low,
                 opts(was),
-            )
+            );
         };
         run(
             Event::Mode {

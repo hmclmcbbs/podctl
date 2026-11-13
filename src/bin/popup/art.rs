@@ -1,12 +1,17 @@
 //! The products on the card, drawn in true proportions: buds and case on
-//! one millimetre scale, AirPods Max on its own.
+//! one millimetre scale, `AirPods` Max on its own.
 
 // A drawing call takes where, how big, which palette and what state.
 #![allow(clippy::too_many_arguments)]
 
-use tiny_skia::*;
+use tiny_skia::{
+    BlendMode, Color, FillRule, GradientStop, LineCap, LinearGradient, Mask, MaskType, Paint, Path,
+    PathBuilder, Pixmap, PixmapPaint, Point, Rect, Shader, SpreadMode, Stroke, Transform,
+};
 
-use super::paint::*;
+use super::paint::{
+    KAPPA, Pal, blur, fill, fill_sh, hex, lin, oval, rrect, scale, soft_shadow, stroke,
+};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Art {
@@ -85,14 +90,20 @@ impl Art {
     }
 
     pub const ALL: [Art; 14] = {
-        use Art::*;
+        use Art::{
+            Gen1, Gen2, Gen3, Gen4, Gen4Anc, Gen5, Gen5W, Max2, MaxC, MaxL, Pro1, Pro2C, Pro2L,
+            Pro3,
+        };
         [
             Gen1, Gen2, Gen3, Gen4, Gen4Anc, Gen5, Gen5W, Pro1, Pro2L, Pro2C, Pro3, MaxL, MaxC,
             Max2,
         ]
     };
     pub fn slug(self) -> &'static str {
-        use Art::*;
+        use Art::{
+            Gen1, Gen2, Gen3, Gen4, Gen4Anc, Gen5, Gen5W, Max2, MaxC, MaxL, Pro1, Pro2C, Pro2L,
+            Pro3,
+        };
         match self {
             Gen1 => "airpods1",
             Gen2 => "airpods2",
@@ -114,7 +125,7 @@ impl Art {
         matches!(self, Art::MaxL | Art::MaxC | Art::Max2)
     }
     pub fn bud(self) -> BudKind {
-        use Art::*;
+        use Art::{Gen1, Gen2, Gen3, Gen4, Gen4Anc, Gen5, Gen5W, Pro3};
         match self {
             Gen1 | Gen2 => BudKind::Classic,
             Gen3 => BudKind::Gen3,
@@ -127,7 +138,7 @@ impl Art {
     }
     #[rustfmt::skip]
     pub fn case(self) -> CaseSpec {
-        use Art::*;
+        use Art::{Gen1, Gen2, Gen3, Gen4, Gen4Anc, Gen5, Gen5W, Pro1, Pro2L, Pro2C, Pro3};
         match self {
             Gen1 => CaseSpec { w: 44.3, h: 53.5, r: 9.0, seam: 14.2, led: None, speaker: false, lanyard: false, notch: false, port: Port::Lightning },
             Gen2 => CaseSpec { w: 44.3, h: 53.5, r: 9.0, seam: 14.2, led: Some(27.0), speaker: false, lanyard: false, notch: false, port: Port::Lightning },
@@ -716,7 +727,7 @@ pub fn bud_geo(k: BudKind) -> BudGeo {
     }
 }
 
-/// Feathered mask: `blob` filled and blurred by r_mm, so masked strokes fade out instead of ending hard.
+/// Feathered mask: `blob` filled and blurred by `r_mm`, so masked strokes fade out instead of ending hard.
 pub fn soft_mask(pm: &Pixmap, blob: &Path, t: Transform, kdev: f32, r_mm: f32) -> Mask {
     let mut l = Pixmap::new(pm.width(), pm.height()).unwrap();
     fill(&mut l, blob, hex(0xFFFFFF, 255), t);
@@ -834,7 +845,7 @@ pub fn draw_bud(pm: &mut Pixmap, pal: &Pal, g: &BudGeo, t: Transform, kdev: f32,
     let m = shell(pal);
     let grad = ((0.0, 0.0), (0.0, g.h));
     let hb = g.head.bounds();
-    let hc = (hb.left() + hb.right()) / 2.0;
+    let hc = f32::midpoint(hb.left(), hb.right());
     volume(pm, &[&g.head, &g.stem], t, kdev, m, grad, pal.line);
     glint(
         pm,
@@ -847,7 +858,7 @@ pub fn draw_bud(pm: &mut Pixmap, pal: &Pal, g: &BudGeo, t: Transform, kdev: f32,
     );
     // stem cylinder highlight on the lit side
     let sb = g.stem.bounds();
-    let scx = (sb.left() + sb.right()) / 2.0;
+    let scx = f32::midpoint(sb.left(), sb.right());
     let sx = sb.left() + sb.width() * 0.24;
     let band = rrect(
         sx,
@@ -971,8 +982,8 @@ pub fn draw_bud(pm: &mut Pixmap, pal: &Pal, g: &BudGeo, t: Transform, kdev: f32,
     if let (Some(tip), Some(ts)) = (&g.tip, &g.tip_spec) {
         let tb = tip.bounds();
         let tc = (
-            (tb.left() + tb.right()) / 2.0,
-            (tb.top() + tb.bottom()) / 2.0,
+            f32::midpoint(tb.left(), tb.right()),
+            f32::midpoint(tb.top(), tb.bottom()),
         );
         let (rx, ry) = (tb.width() / 2.0, tb.height() / 2.0);
         let (co, si) = ts.cs();
@@ -1201,7 +1212,7 @@ pub fn draw_pair(
     k: f32,
     sel: u8,
 ) {
-    draw_pair_pose(pm, pal, s, kind, cx, floor, k, sel, pose_b())
+    draw_pair_pose(pm, pal, s, kind, cx, floor, k, sel, pose_b());
 }
 
 pub fn bounds_of(parts: &[&Path], t: Transform) -> Rect {
@@ -1261,7 +1272,7 @@ pub fn draw_pair_pose(
     let dxr = bl.right() + gap * k - br.left();
     let span_l = bl.left();
     let span_r = br.right() + dxr;
-    let ox = cx - (span_l + span_r) / 2.0;
+    let ox = cx - f32::midpoint(span_l, span_r);
     let tl = tl0.post_translate(ox, 0.0);
     let tr = tr0.post_translate(ox + dxr, 0.0);
     let kdev = k * s;
@@ -1281,7 +1292,7 @@ pub fn draw_pair_pose(
         // shadow follows the tilt: centred under the tilted silhouette, contact under the stem end
         let b = bounds_of(&parts, tr);
         let rx = (bl.width()) * 0.42 * rs;
-        floor_shadow(pm, pal, s, (b.left() + b.right()) / 2.0, fr, rx);
+        floor_shadow(pm, pal, s, f32::midpoint(b.left(), b.right()), fr, rx);
         let end = tr.map_point_xy(g.pivot.0, g.pivot.1 - 0.4);
         contact(pm, end.0, fr, rs);
     }
@@ -1291,7 +1302,7 @@ pub fn draw_pair_pose(
             pm,
             pal,
             s,
-            (b.left() + b.right()) / 2.0,
+            f32::midpoint(b.left(), b.right()),
             floor,
             bl.width() * 0.42,
         );
@@ -1940,6 +1951,6 @@ pub fn draw_max(pm: &mut Pixmap, pal: &Pal, s: f32, cx: f32, floor: f32, k: f32,
 
 pub fn with_a(c: Color, a: u8) -> Color {
     let mut c = c;
-    c.set_alpha(a as f32 / 255.0);
+    c.set_alpha(f32::from(a) / 255.0);
     c
 }

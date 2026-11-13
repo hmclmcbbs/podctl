@@ -84,7 +84,7 @@ struct State {
     released: Vec<u32>,
     /// `wp_fractional_scale_v1.preferred_scale`, in 120ths.
     fractional: Option<u32>,
-    /// `wl_surface.preferred_buffer_scale` (wl_compositor 6).
+    /// `wl_surface.preferred_buffer_scale` (`wl_compositor` 6).
     integer: Option<i32>,
     outputs: Vec<(WlOutput, String)>,
     shapes: Option<WpCursorShapeManagerV1>,
@@ -508,7 +508,7 @@ fn read_into(
             events: POLLIN,
             revents: 0,
         };
-        let rc = unsafe { poll(&mut pfd, 1, wait.as_millis() as i32) };
+        let rc = unsafe { poll(&raw mut pfd, 1, wait.as_millis() as i32) };
         if rc > 0 {
             guard.read().context("read wayland events")?;
         }
@@ -549,7 +549,7 @@ impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
         st: &mut Self,
         layer: &ZwlrLayerSurfaceV1,
         ev: zwlr_layer_surface_v1::Event,
-        _: &(),
+        (): &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -604,7 +604,7 @@ impl Dispatch<WlCallback, ()> for State {
         st: &mut Self,
         _: &WlCallback,
         ev: wl_callback::Event,
-        _: &(),
+        (): &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -621,7 +621,7 @@ impl Dispatch<WlOutput, ()> for State {
         st: &mut Self,
         out: &WlOutput,
         ev: wl_output::Event,
-        _: &(),
+        (): &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -636,7 +636,7 @@ impl Dispatch<WlSeat, ()> for State {
         st: &mut Self,
         seat: &WlSeat,
         ev: wl_seat::Event,
-        _: &(),
+        (): &(),
         _: &Connection,
         qh: &QueueHandle<Self>,
     ) {
@@ -658,7 +658,7 @@ impl Dispatch<WlPointer, ()> for State {
         st: &mut Self,
         _: &WlPointer,
         ev: wl_pointer::Event,
-        _: &(),
+        (): &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -698,7 +698,7 @@ impl Dispatch<WlSurface, ()> for State {
         st: &mut Self,
         _: &WlSurface,
         ev: wayland_client::protocol::wl_surface::Event,
-        _: &(),
+        (): &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
@@ -713,7 +713,7 @@ impl Dispatch<WpFractionalScaleV1, ()> for State {
         st: &mut Self,
         _: &WpFractionalScaleV1,
         ev: wp_fractional_scale_v1::Event,
-        _: &(),
+        (): &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {

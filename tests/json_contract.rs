@@ -92,7 +92,7 @@ fn errors_are_envelopes_too() {
 
 /// What comes out of `--json` has to go back in:
 /// `podctl mode "$(podctl status --json | jq -r .data.settings.mode)"`
-/// used to fail, because JSON said "noise_cancellation".
+/// used to fail, because JSON said "`noise_cancellation`".
 #[test]
 fn values_can_be_fed_back_to_the_cli() {
     let mut state = DeviceState::default();

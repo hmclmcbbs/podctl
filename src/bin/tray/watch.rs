@@ -94,13 +94,14 @@ pub(crate) async fn pull_status(state: &SharedState, wait: Option<Duration>) {
         return;
     }
     let answer = match wait {
-        Some(w) => match tokio::time::timeout(w, ipc::send(&Request::Status)).await {
-            Ok(a) => a,
-            Err(_) => {
+        Some(w) => {
+            if let Ok(a) = tokio::time::timeout(w, ipc::send(&Request::Status)).await {
+                a
+            } else {
                 debug!("status took longer than {w:?}, showing what we have");
                 return;
             }
-        },
+        }
         None => ipc::send(&Request::Status).await,
     };
     match answer {
@@ -225,7 +226,7 @@ pub(crate) async fn emit_sni(conn: &Connection, snapshot: &TrayState) -> zbus::R
     };
     let before = SHOWN
         .lock()
-        .unwrap_or_else(|p| p.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .replace(now.clone());
     let fresh = before.is_none();
     let before = before.unwrap_or_default();
@@ -262,7 +263,9 @@ pub(crate) async fn emit_menu(conn: &Connection, snapshot: &TrayState) -> zbus::
 
 /// A host that just appeared has seen nothing yet.
 pub(crate) async fn forget_shown(conn: &Connection) {
-    *SHOWN.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    *SHOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     if let Ok(menu) = conn.object_server().interface::<_, Menu>(MENU_PATH).await {
         menu.get().await.forget_shown();
     }

@@ -65,7 +65,7 @@ fn short_aliases(c: &Cmd) -> String {
 /// Help for one verb, by any of its names. Returns the exit code: an
 /// unknown topic is a usage error, not a success.
 pub fn print_verb(verb: &str) -> i32 {
-    let canonical = commands::find(verb).map(|c| c.name).unwrap_or(verb);
+    let canonical = commands::find(verb).map_or(verb, |c| c.name);
     let text = match canonical {
         "status" => STATUS,
         "battery" => BATTERY,

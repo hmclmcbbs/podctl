@@ -1,8 +1,8 @@
-//! AirPods microphone (AAC-ELD over AAP) offered as an audio source.
+//! `AirPods` microphone (AAC-ELD over AAP) offered as an audio source.
 //!
 //! Ported from airpods-helper. The buds stream the mic over the same Apple
 //! channel the daemon already has open, so A2DP keeps playing in stereo while
-//! the microphone is in use. The "AirPods Microphone" source is a
+//! the microphone is in use. The "`AirPods` Microphone" source is a
 //! `module-pipe-source`; decoded PCM is written into its FIFO.
 //!
 //! This is a deliberately smaller supervisor than upstream's: it polls the
@@ -68,7 +68,7 @@ async fn supervise(
             daemon.set_mic_status("off", "").await;
             tokio::select! {
                 _ = &mut shutdown => return,
-                _ = tokio::time::sleep(TICK) => {}
+                () = tokio::time::sleep(TICK) => {}
                 Some(_) = audio_rx.recv() => {}
             }
             continue;
@@ -140,7 +140,7 @@ async fn supervise(
 async fn idle(shutdown: &mut oneshot::Receiver<()>, audio_rx: &mut mpsc::Receiver<Vec<u8>>) {
     tokio::select! {
         _ = &mut *shutdown => {}
-        _ = tokio::time::sleep(TICK) => {}
+        () = tokio::time::sleep(TICK) => {}
         Some(_) = audio_rx.recv() => {}
     }
 }
@@ -210,8 +210,8 @@ async fn serve(
                                     let scaled: Vec<i16> = source
                                         .iter()
                                         .map(|s| {
-                                            ((*s as i32 * gain as i32) / 100)
-                                                .clamp(i16::MIN as i32, i16::MAX as i32)
+                                            ((i32::from(*s) * i32::from(gain)) / 100)
+                                                .clamp(i32::from(i16::MIN), i32::from(i16::MAX))
                                                 as i16
                                         })
                                         .collect();
@@ -227,7 +227,7 @@ async fn serve(
                     daemon.set_mic_status("streaming", "").await;
                 }
             }
-            _ = tokio::time::sleep(TICK) => {
+            () = tokio::time::sleep(TICK) => {
                 consumers = pipe.consumers().await.unwrap_or(0);
                 let cfg = podctl::config::load();
                 gain = cfg.mic_gain;

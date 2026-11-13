@@ -1,4 +1,4 @@
-//! Listening for the AirPods' proximity advertisement over BlueZ.
+//! Listening for the `AirPods`' proximity advertisement over `BlueZ`.
 //!
 //! The buds announce a lid within a fraction of a second of it opening,
 //! while the classic link needs several seconds to come back. Everyone

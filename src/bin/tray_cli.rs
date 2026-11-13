@@ -11,7 +11,7 @@ mod tray_config;
 const UNIT: &str = "podctl-tray";
 
 pub fn run(args: &[String]) -> i32 {
-    let verb = args.first().map(String::as_str).unwrap_or("status");
+    let verb = args.first().map_or("status", String::as_str);
     match verb {
         "start" => systemctl(&["enable", "--now", UNIT]),
         "stop" => systemctl(&["disable", "--now", UNIT]),

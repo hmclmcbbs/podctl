@@ -1,0 +1,63 @@
+name = "AirPods Pro 2 · Rtings"
+description = "AutoEq parametric EQ from the Rtings measurement (FluidEQ / AutoEq dataset)"
+preamp = -3.2
+
+[[bands]]
+type = "lowshelf"
+freq = 105.0
+q = 0.70
+gain = 2.9
+
+[[bands]]
+type = "peaking"
+freq = 277.0
+q = 0.38
+gain = -2.7
+
+[[bands]]
+type = "peaking"
+freq = 2480.0
+q = 1.02
+gain = 2.9
+
+[[bands]]
+type = "peaking"
+freq = 679.0
+q = 1.70
+gain = 2.4
+
+[[bands]]
+type = "peaking"
+freq = 74.0
+q = 1.06
+gain = 1.5
+
+[[bands]]
+type = "highshelf"
+freq = 10000.0
+q = 0.70
+gain = -2.1
+
+[[bands]]
+type = "peaking"
+freq = 6244.0
+q = 4.26
+gain = -3.6
+
+[[bands]]
+type = "peaking"
+freq = 4408.0
+q = 2.80
+gain = 2.5
+
+[[bands]]
+type = "peaking"
+freq = 2957.0
+q = 4.39
+gain = -1.5
+
+[[bands]]
+type = "peaking"
+freq = 2159.0
+q = 3.54
+gain = 0.6

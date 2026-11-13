@@ -140,10 +140,10 @@ fn run(mut args: Vec<String>) -> Result<i32, CliError> {
     }
 
     let verb = match args.first().map(String::as_str) {
-        None | Some("help") | Some("-h") | Some("--help") => {
+        None | Some("help" | "-h" | "--help") => {
             return Ok(help::print_top(args.get(1).map(String::as_str)));
         }
-        Some("version") | Some("--version") | Some("-V") => {
+        Some("version" | "--version" | "-V") => {
             print_version(out);
             return Ok(exitcode::OK);
         }
@@ -320,8 +320,7 @@ fn reboot() -> i32 {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
+            .is_ok_and(|s| s.success());
         if !installed {
             continue;
         }
@@ -429,7 +428,7 @@ fn check_args(verb: &str, rest: &[String]) -> Result<(), CliError> {
     Ok(())
 }
 
-/// A value that depends on where the AirPods are now, for hotkeys that
+/// A value that depends on where the `AirPods` are now, for hotkeys that
 /// cannot know it: `mode next`, `volume +5`.
 #[derive(Debug, PartialEq)]
 enum Step {
@@ -689,7 +688,7 @@ fn parse_verb(verb: &str, rest: &[String]) -> Result<Request, CliError> {
 /// be three hint styles and two quoting styles.
 fn bad_value(verb: &str, index: usize, raw: &str) -> CliError {
     let cmd = commands::find(verb);
-    let name = cmd.map(|c| c.name).unwrap_or(verb);
+    let name = cmd.map_or(verb, |c| c.name);
     let expected = expected_label(verb, index)
         .map(|e| format!(" (expected {e})"))
         .unwrap_or_default();
@@ -699,7 +698,7 @@ fn bad_value(verb: &str, index: usize, raw: &str) -> CliError {
 
 fn missing_value(verb: &str, index: usize) -> CliError {
     let cmd = commands::find(verb);
-    let name = cmd.map(|c| c.name).unwrap_or(verb);
+    let name = cmd.map_or(verb, |c| c.name);
     let what = expected_label(verb, index).unwrap_or_else(|| "a value".into());
     CliError::usage(format!("{name}: needs an argument ({what})"))
         .with_hint(format!("see 'podctl help {name}'"))
@@ -906,7 +905,7 @@ fn handle_response(verb: &str, resp: Response, out: Output) -> Result<i32, CliEr
 /// A daemon error in the shape of every other error, `<verb>: <problem>`,
 /// under the command's own name when it was typed as an alias.
 fn with_verb(verb: &str, message: &str) -> String {
-    let name = commands::find(verb).map(|c| c.name).unwrap_or(verb);
+    let name = commands::find(verb).map_or(verb, |c| c.name);
     format!("{name}: {message}")
 }
 
@@ -942,7 +941,7 @@ fn print_json(verb: &str, resp: &Response, pretty: bool) {
         Response::Hello(hello) => Envelope::ok("hello", hello).print(pretty),
         Response::Done => Envelope::ok("done", serde_json::json!({})).print(pretty),
         Response::Pending(reason) => {
-            Envelope::ok("pending", serde_json::json!({ "reason": reason })).print(pretty)
+            Envelope::ok("pending", serde_json::json!({ "reason": reason })).print(pretty);
         }
         Response::Err(info) => podctl::json::daemon_error(info.code, &info.message).print(pretty),
         Response::Eq(info) => Envelope::ok("eq", info).print(pretty),
@@ -984,7 +983,7 @@ fn print_version(out: Output) {
     match version {
         Some(h) => println!("  daemon   {} (protocol {})", h.version, h.proto),
         None if daemon.is_some() => {
-            println!("  daemon   running, version unknown (older than the handshake)")
+            println!("  daemon   running, version unknown (older than the handshake)");
         }
         None => println!("  daemon   not running (standalone mode)"),
     }
@@ -1076,7 +1075,7 @@ fn limit_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
             }
             return Ok(exitcode::OK);
         }
-        Some("off") | Some("0") => 0,
+        Some("off" | "0") => 0,
         Some(raw) => raw
             .parse::<u8>()
             .ok()
@@ -1124,12 +1123,12 @@ fn mic_gain_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
     Ok(exitcode::OK)
 }
 
-/// `podctl mic-noise [on|off]` — RNNoise denoising of the mic source.
+/// `podctl mic-noise [on|off]` — `RNNoise` denoising of the mic source.
 fn mic_noise_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
     use podctl::json::Envelope;
     let on = match arg {
-        Some("on") | Some("true") | Some("1") => true,
-        Some("off") | Some("false") | Some("0") => false,
+        Some("on" | "true" | "1") => true,
+        Some("off" | "false" | "0") => false,
         None => {
             let on = podctl::config::load().mic_denoise;
             if out.json {
@@ -1155,12 +1154,12 @@ fn mic_noise_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
     Ok(exitcode::OK)
 }
 
-/// `podctl mic-source on|off` — the AAC-ELD "AirPods Microphone" source.
+/// `podctl mic-source on|off` — the AAC-ELD "`AirPods` Microphone" source.
 fn mic_source_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
     use podctl::json::Envelope;
     let on = match arg {
-        Some("on") | Some("true") | Some("1") => true,
-        Some("off") | Some("false") | Some("0") => false,
+        Some("on" | "true" | "1") => true,
+        Some("off" | "false" | "0") => false,
         None => {
             let on = podctl::config::load().mic_source;
             if out.json {
@@ -1259,8 +1258,7 @@ fn icloud_cmd(args: &[String], out: Output) -> Result<i32, CliError> {
         "import" => {
             let path = pos
                 .get(1)
-                .map(|s| s.to_string())
-                .unwrap_or_else(default_trayapp_conf);
+                .map_or_else(default_trayapp_conf, std::string::ToString::to_string);
             let bytes = std::fs::read(&path).map_err(|e| {
                 CliError::new(exitcode::OSERR, format!("icloud import: {path}: {e}"))
             })?;
@@ -1296,7 +1294,7 @@ fn hex4(bytes: &[u8; 16]) -> String {
     bytes.iter().take(4).map(|b| format!("{b:02x}")).collect()
 }
 
-/// The magic IRK + enc key from an AirPodsTrayApp config (`@ByteArray(...)`).
+/// The magic IRK + enc key from an `AirPodsTrayApp` config (`@ByteArray(...)`).
 fn parse_magic_keys(data: &[u8]) -> Result<([u8; 16], [u8; 16]), String> {
     let text = String::from_utf8_lossy(data);
     let enc = find_bytearray(&text, "magicAccEncKey").ok_or("magicAccEncKey not found")?;
@@ -1387,7 +1385,7 @@ fn qt_unescape(s: &str) -> Vec<u8> {
                 let mut v: u32 = 0;
                 let mut n = 0;
                 while j < b.len() && n < 3 && (b'0'..=b'7').contains(&b[j]) {
-                    v = v * 8 + (b[j] - b'0') as u32;
+                    v = v * 8 + u32::from(b[j] - b'0');
                     j += 1;
                     n += 1;
                 }
@@ -1423,7 +1421,7 @@ fn history_cmd(out: Output) -> Result<i32, CliError> {
         let s = t.rem_euclid(86400);
         format!("{:02}:{:02}", s / 3600, (s % 3600) / 60)
     };
-    let cell = |v: Option<u8>| v.map(|v| format!("{v}%")).unwrap_or_else(|| "—".into());
+    let cell = |v: Option<u8>| v.map_or_else(|| "—".into(), |v| format!("{v}%"));
     for (t, l, r, c) in samples.iter().rev().take(24).rev() {
         println!(
             "{}  L {:>4}  R {:>4}  C {:>4}",
@@ -1522,14 +1520,13 @@ fn config_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
 /// `podctl prompt` — a compact battery chip for `PS1`.
 fn prompt_cmd(out: Output) -> Result<i32, CliError> {
     use podctl::json::Envelope;
-    let state = match try_daemon("prompt", &Request::Status)? {
-        Some(Response::State(s)) => s,
-        _ => {
-            if out.json {
-                Envelope::ok("prompt", serde_json::json!({ "connected": false })).print(out.pretty);
-            }
-            return Ok(exitcode::OK);
+    let state = if let Some(Response::State(s)) = try_daemon("prompt", &Request::Status)? {
+        s
+    } else {
+        if out.json {
+            Envelope::ok("prompt", serde_json::json!({ "connected": false })).print(out.pretty);
         }
+        return Ok(exitcode::OK);
     };
     let pct = [state.battery.left, state.battery.right]
         .into_iter()
@@ -1555,6 +1552,7 @@ fn surround_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
     use podctl::json::Envelope;
     match arg.unwrap_or("status") {
         "on" => {
+            let _ = podctl::config::set_surround(true);
             let msg = podctl::surround::enable()
                 .map_err(|e| CliError::new(exitcode::OSERR, format!("surround: {e}")))?;
             if out.json {
@@ -1569,6 +1567,7 @@ fn surround_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
             Ok(exitcode::OK)
         }
         "off" => {
+            let _ = podctl::config::set_surround(false);
             let msg = podctl::surround::disable()
                 .map_err(|e| CliError::new(exitcode::OSERR, format!("surround: {e}")))?;
             if out.json {
@@ -1671,7 +1670,7 @@ fn eq_edit_cmd(arg: Option<&str>, out: Output) -> Result<i32, CliError> {
     Ok(exitcode::OK)
 }
 
-/// `podctl eq autoeq` — apply the AutoEQ curve matching the connected model.
+/// `podctl eq autoeq` — apply the `AutoEQ` curve matching the connected model.
 fn eq_autoeq_cmd(out: Output) -> Result<i32, CliError> {
     use podctl::json::Envelope;
     let state = match try_daemon("eq", &Request::Status)? {
@@ -1688,37 +1687,34 @@ fn eq_autoeq_cmd(out: Output) -> Result<i32, CliError> {
         podctl::caps::Model::Pro2 | podctl::caps::Model::Pro2UsbC => Some("airpods-pro-crinacle"),
         _ => None,
     };
-    match preset {
-        Some(id) => {
-            if let Some(mut client) = podctl::client::Client::connect() {
-                let req = Request::EqSet {
-                    preset: id.to_string(),
-                };
-                let resp = client.request(&req, podctl::client::timeout_for(&req));
-                if let Ok(Response::Err(info)) = resp {
-                    return Err(CliError::new(exit_code_for(info.code), info.message));
-                }
+    if let Some(id) = preset {
+        if let Some(mut client) = podctl::client::Client::connect() {
+            let req = Request::EqSet {
+                preset: id.to_string(),
+            };
+            let resp = client.request(&req, podctl::client::timeout_for(&req));
+            if let Ok(Response::Err(info)) = resp {
+                return Err(CliError::new(exit_code_for(info.code), info.message));
             }
-            if out.json {
-                Envelope::ok("eq_autoeq", serde_json::json!({ "preset": id })).print(out.pretty);
-            } else {
-                println!("EQ: {id} (AutoEQ for {})", model.label());
-            }
-            Ok(exitcode::OK)
         }
-        None => {
-            let msg = format!("no AutoEQ curve shipped for {}", model.label());
-            if out.json {
-                Envelope::ok(
-                    "eq_autoeq",
-                    serde_json::json!({ "preset": null, "message": msg }),
-                )
-                .print(out.pretty);
-            } else {
-                println!("{msg}");
-            }
-            Ok(exitcode::OK)
+        if out.json {
+            Envelope::ok("eq_autoeq", serde_json::json!({ "preset": id })).print(out.pretty);
+        } else {
+            println!("EQ: {id} (AutoEQ for {})", model.label());
         }
+        Ok(exitcode::OK)
+    } else {
+        let msg = format!("no AutoEQ curve shipped for {}", model.label());
+        if out.json {
+            Envelope::ok(
+                "eq_autoeq",
+                serde_json::json!({ "preset": null, "message": msg }),
+            )
+            .print(out.pretty);
+        } else {
+            println!("{msg}");
+        }
+        Ok(exitcode::OK)
     }
 }
 
@@ -1759,8 +1755,7 @@ fn eq_curve_cmd(args: &[String], out: Output) -> Result<i32, CliError> {
         let f = fmin * (fmax / fmin).powf(t);
         let db = preset
             .as_ref()
-            .map(|p| podctl::eq::dsp::response_db(p, f, SR))
-            .unwrap_or(0.0);
+            .map_or(0.0, |p| podctl::eq::dsp::response_db(p, f, SR));
         points.push((f, db));
     }
 
@@ -1775,8 +1770,7 @@ fn eq_curve_cmd(args: &[String], out: Output) -> Result<i32, CliError> {
 
     let title = preset
         .as_ref()
-        .map(|p| p.id.clone())
-        .unwrap_or_else(|| "off".into());
+        .map_or_else(|| "off".into(), |p| p.id.clone());
     println!("EQ response · {title}");
 
     let mut lo = points.iter().map(|(_, d)| *d).fold(f64::INFINITY, f64::min);
@@ -1795,9 +1789,7 @@ fn eq_curve_cmd(args: &[String], out: Output) -> Result<i32, CliError> {
     // 0 dB line
     let zero_row = (((hi - 0.0) / (hi - lo)) * (H - 1) as f64).round() as isize;
     if zero_row >= 0 && (zero_row as usize) < H {
-        for c in grid[zero_row as usize].iter_mut() {
-            *c = '─';
-        }
+        grid[zero_row as usize].fill('─');
     }
     for (i, (_, db)) in points.iter().enumerate() {
         let d = db.clamp(lo, hi);

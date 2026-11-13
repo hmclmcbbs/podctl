@@ -1,5 +1,5 @@
 //! `podctl-tray --demo`: made-up states in turn, for looking at the icon
-//! and the menu without a daemon or AirPods.
+//! and the menu without a daemon or `AirPods`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

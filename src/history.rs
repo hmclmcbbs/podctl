@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+#[must_use]
 pub fn path() -> PathBuf {
     crate::xdg::state_dir().join("battery.log")
 }
@@ -14,9 +15,8 @@ pub fn record(left: Option<u8>, right: Option<u8>, case: Option<u8>) -> std::io:
     }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let cell = |v: Option<u8>| v.map(|v| v.to_string()).unwrap_or_else(|| "-".into());
+        .map_or(0, |d| d.as_secs());
+    let cell = |v: Option<u8>| v.map_or_else(|| "-".into(), |v| v.to_string());
     let line = format!("{now} {} {} {}\n", cell(left), cell(right), cell(case));
     use std::io::Write;
     let mut f = std::fs::OpenOptions::new()
@@ -30,6 +30,7 @@ pub fn record(left: Option<u8>, right: Option<u8>, case: Option<u8>) -> std::io:
 pub type Sample = (i64, Option<u8>, Option<u8>, Option<u8>);
 
 /// Read the samples, oldest first.
+#[must_use]
 pub fn read() -> Vec<Sample> {
     let Ok(text) = std::fs::read_to_string(path()) else {
         return Vec::new();

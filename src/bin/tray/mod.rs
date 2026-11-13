@@ -176,7 +176,7 @@ async fn wait_for_shutdown(quit: &tokio::sync::Notify) {
             warn!(error = %e, "cannot install SIGTERM handler, falling back to SIGINT only");
             tokio::select! {
                 _ = tokio::signal::ctrl_c() => {}
-                _ = quit.notified() => {}
+                () = quit.notified() => {}
             }
             return;
         }
@@ -184,7 +184,7 @@ async fn wait_for_shutdown(quit: &tokio::sync::Notify) {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = term.recv() => {}
-        _ = quit.notified() => {}
+        () = quit.notified() => {}
     }
 }
 

@@ -15,6 +15,7 @@ pub enum EqBackendChoice {
 }
 
 impl EqBackendChoice {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Auto => "auto",
@@ -51,13 +52,15 @@ pub struct Config {
     pub eq_preset: String,
     /// Which audio backend the EQ should use.
     pub eq_backend: EqBackendChoice,
-    /// Offer the "AirPods Microphone" source (AAC-ELD over AAP, A2DP keeps
+    /// Offer the "`AirPods` Microphone" source (AAC-ELD over AAP, A2DP keeps
     /// playing in stereo).
     pub mic_source: bool,
     /// Microphone gain in percent (0..=300) applied to the decoded AAC-ELD.
     pub mic_gain: u8,
-    /// Denoise the microphone with RNNoise.
+    /// Denoise the microphone with `RNNoise`.
     pub mic_denoise: bool,
+    /// Keep the 7.1 virtual surround chain running while the buds are up.
+    pub surround: bool,
     /// Hearing-protection cap on the sink volume (0 = off, 1..100 = max %).
     pub volume_limit: u8,
     /// Crossfeed (speaker-like stereo) for the output effects.
@@ -82,6 +85,7 @@ impl Default for Config {
             mic_source: true,
             mic_gain: 100,
             mic_denoise: false,
+            surround: false,
             volume_limit: 0,
             crossfeed: false,
             crossfeed_strength: 30,
@@ -94,6 +98,7 @@ impl Default for Config {
 
 impl Config {
     /// The cross-channel output effects, as the EQ manager wants them.
+    #[must_use]
     pub fn effects(&self) -> crate::eq::Effects {
         crate::eq::Effects {
             crossfeed: self.crossfeed,
@@ -105,6 +110,7 @@ impl Config {
 
     /// The settings podctl answers for itself. The rest of `PodSettings`
     /// stays unknown until the device reports it.
+    #[must_use]
     pub fn pod_settings(&self) -> PodSettings {
         PodSettings {
             ear_detection: Some(self.ear_detection),
@@ -114,6 +120,7 @@ impl Config {
     }
 }
 
+#[must_use]
 pub fn path() -> PathBuf {
     crate::xdg::config_dir().join("daemon.toml")
 }
@@ -147,7 +154,9 @@ pub fn load() -> Config {
     let device = device_path.as_ref().map(|p| (p.clone(), stamp(p)));
 
     {
-        let guard = CACHE.lock().unwrap_or_else(|p| p.into_inner());
+        let guard = CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(cached) = &*guard
             && cached.base == base
             && cached.device == device
@@ -188,7 +197,8 @@ fn active_path() -> PathBuf {
     crate::xdg::state_dir().join("active")
 }
 
-/// The last AirPods MAC the daemon saw, if any.
+/// The last `AirPods` MAC the daemon saw, if any.
+#[must_use]
 pub fn active_mac() -> Option<String> {
     std::fs::read_to_string(active_path())
         .ok()
@@ -202,16 +212,16 @@ pub fn set_active_mac(mac: Option<&str>) -> std::io::Result<()> {
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    match mac {
-        Some(m) => std::fs::write(p, m),
-        None => {
-            let _ = std::fs::remove_file(p);
-            Ok(())
-        }
+    if let Some(m) = mac {
+        std::fs::write(p, m)
+    } else {
+        let _ = std::fs::remove_file(p);
+        Ok(())
     }
 }
 
 /// Per-device settings file for one MAC.
+#[must_use]
 pub fn device_path(mac: &str) -> PathBuf {
     let base = path();
     let dir = base.parent().unwrap_or_else(|| std::path::Path::new("."));
@@ -265,6 +275,11 @@ fn apply_text(cfg: &mut Config, text: &str) {
             "mic_source" => {
                 if let Some(on) = parse_bool(v) {
                     cfg.mic_source = on;
+                }
+            }
+            "surround" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.surround = on;
                 }
             }
             "volume_limit" => {
@@ -331,6 +346,10 @@ pub fn set_mic_gain(gain: u8) -> std::io::Result<()> {
     set("mic_gain", &gain.min(200).to_string())
 }
 
+pub fn set_surround(on: bool) -> std::io::Result<()> {
+    set("surround", &on.to_string())
+}
+
 pub fn set_volume_limit(percent: u8) -> std::io::Result<()> {
     set("volume_limit", &percent.min(100).to_string())
 }
@@ -366,9 +385,7 @@ pub fn set_mic_source(on: bool) -> std::io::Result<()> {
 /// Write one key, keeping whatever else the file holds.
 fn set(key: &str, value: &str) -> std::io::Result<()> {
     // With a known pair, settings go to its own file; without one, the base.
-    let p = active_mac()
-        .map(|mac| device_path(&mac))
-        .unwrap_or_else(path);
+    let p = active_mac().map_or_else(path, |mac| device_path(&mac));
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -412,6 +429,7 @@ fn parse_bool(s: &str) -> Option<bool> {
 }
 
 /// Validate the settings file; returns human-readable issues.
+#[must_use]
 pub fn check() -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(path()) else {
         return Vec::new();
@@ -449,7 +467,7 @@ pub fn check() -> Vec<String> {
                     issues.push(format!("line {}: balance expects -100..100", n + 1));
                 }
             }
-            "mic_denoise" | "crossfeed" | "mono" => {
+            "mic_denoise" | "crossfeed" | "mono" | "surround" => {
                 if parse_bool(v).is_none() {
                     issues.push(format!("line {}: {k} expects true/false", n + 1));
                 }

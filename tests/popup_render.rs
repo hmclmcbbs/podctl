@@ -96,7 +96,7 @@ fn every_model_matches_the_approved_design() {
                 off += 1;
             }
         }
-        let share = off as f64 / (got.width() * got.height()) as f64;
+        let share = off as f64 / f64::from(got.width() * got.height());
         if share >= 0.005 {
             failed.push(format!(
                 "{name}: {:.2} % of the pixels differ",

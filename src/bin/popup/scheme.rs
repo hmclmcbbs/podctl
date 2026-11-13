@@ -122,9 +122,10 @@ pub async fn follow(dark: Option<Arc<AtomicBool>>, reduced: Option<Arc<AtomicBoo
         return;
     };
     if let Some(dark) = &dark {
-        match read(&p).await {
-            Some(d) => dark.store(d, Ordering::Relaxed),
-            None => debug!("no color-scheme from the settings portal — staying dark"),
+        if let Some(d) = read(&p).await {
+            dark.store(d, Ordering::Relaxed)
+        } else {
+            debug!("no color-scheme from the settings portal — staying dark")
         }
     }
     let mut motion = read_motion(&p).await;

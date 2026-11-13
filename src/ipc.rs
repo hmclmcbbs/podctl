@@ -14,6 +14,7 @@ use crate::model::{
 /// 2: errors carry a code, not just a sentence.
 pub const PROTO: u32 = 2;
 
+#[must_use]
 pub fn socket_path() -> PathBuf {
     if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
         return PathBuf::from(dir).join("podctl.sock");
@@ -147,7 +148,7 @@ pub enum Request {
     },
     /// List available preset ids.
     EqList,
-    /// Import an AutoEQ / Equalizer APO parametric EQ file.
+    /// Import an `AutoEQ` / Equalizer APO parametric EQ file.
     EqImport {
         path: String,
         #[serde(default)]
@@ -241,7 +242,7 @@ pub struct Hello {
     /// The daemon's own crate version, not the client's.
     pub version: String,
     pub proto: u32,
-    /// The AirPods it is acting on.
+    /// The `AirPods` it is acting on.
     pub device: Option<String>,
 }
 
@@ -249,21 +250,26 @@ pub struct Hello {
 pub type OkPayload = Response;
 
 impl Response {
+    #[must_use]
     pub fn ok_state(s: DeviceState) -> Self {
         Response::State(s)
     }
+    #[must_use]
     pub fn ok_list(v: Vec<PairedDevice>) -> Self {
         Response::List(v)
     }
+    #[must_use]
     pub fn ok_done() -> Self {
         Response::Done
     }
     pub fn ok_pending(reason: impl Into<String>) -> Self {
         Response::Pending(reason.into())
     }
+    #[must_use]
     pub fn ok_pong() -> Self {
         Response::Pong
     }
+    #[must_use]
     pub fn ok_hello(device: Option<String>) -> Self {
         Response::Hello(Hello {
             version: env!("CARGO_PKG_VERSION").to_string(),
@@ -271,6 +277,7 @@ impl Response {
             device,
         })
     }
+    #[must_use]
     pub fn ok_event(e: Event) -> Self {
         Response::Event(e)
     }
@@ -285,6 +292,7 @@ impl Response {
             message: msg.into(),
         })
     }
+    #[must_use]
     pub fn is_err(&self) -> bool {
         matches!(self, Response::Err(_))
     }

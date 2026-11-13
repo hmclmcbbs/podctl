@@ -1,9 +1,9 @@
-//! The "AirPods Microphone" source apps record from.
+//! The "`AirPods` Microphone" source apps record from.
 //!
 //! Built on `module-pipe-source`: the audio server reads raw PCM from a FIFO
-//! we write the decoded mic audio into. Both PulseAudio and pipewire-pulse
+//! we write the decoded mic audio into. Both `PulseAudio` and pipewire-pulse
 //! implement the module, so one code path covers both servers, driven through
-//! `pactl` like the PulseAudio EQ backend.
+//! `pactl` like the `PulseAudio` EQ backend.
 //!
 //! "Is anyone recording?" is answered by counting the source-outputs attached
 //! to our source, and `pactl subscribe` tells us when that may have changed.
@@ -46,8 +46,7 @@ const MODULE: &str = "module-pipe-source";
 
 fn runtime_dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
+        .map_or_else(std::env::temp_dir, PathBuf::from)
         .join("podctl")
 }
 
@@ -180,7 +179,7 @@ impl PipeSource {
     pub async fn consumers(&self) -> Result<usize, String> {
         let sources = run_cmd("pactl", &["list", "short", "sources"])
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.clone())?;
         let Some(index) = sources
             .lines()
             .map(|l| l.split('\t').collect::<Vec<_>>())
@@ -204,7 +203,7 @@ impl PipeSource {
         // pactl older than 16 has no JSON output; count every stream.
         let outputs = run_cmd("pactl", &["list", "short", "source-outputs"])
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.clone())?;
         let index = index.to_string();
         Ok(outputs
             .lines()
@@ -240,7 +239,7 @@ struct SourceOutput {
 
 impl SourceOutput {
     /// Whether this stream actually wants the audio. pipewire-pulse marks
-    /// peak-detect streams `stream.monitor = "true"`; PulseAudio has no such
+    /// peak-detect streams `stream.monitor = "true"`; `PulseAudio` has no such
     /// property, so the sample rate ("float32le 1ch 25Hz") is the fallback.
     fn is_recorder(&self) -> bool {
         if self.corked {

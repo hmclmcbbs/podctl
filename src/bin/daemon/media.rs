@@ -25,7 +25,7 @@ const RESUME_WINDOW: Duration = Duration::from_secs(15 * 60);
 const LINK_RESUME_WINDOW: Duration = Duration::from_secs(5 * 60);
 /// How old the last look at the players may be when the link drops.
 const PLAYING_FRESH: Duration = Duration::from_secs(7);
-/// After a reconnect from the case the AirPods sink needs a moment to
+/// After a reconnect from the case the `AirPods` sink needs a moment to
 /// reappear; resuming earlier would play through the speakers.
 const SINK_WAIT: Duration = Duration::from_secs(15);
 /// How long playback waits before being told to play again once a bud is
@@ -713,7 +713,7 @@ async fn call(conn: &Connection, name: &str, method: &str) -> zbus::Result<()> {
 
 /// What a duck looks like on disk. A duck that outlives the daemon —
 /// a crash, a logout, a SIGTERM — would otherwise leave the sink quiet
-/// for good: PipeWire remembers the level per device, so the next
+/// for good: `PipeWire` remembers the level per device, so the next
 /// session starts quiet and nothing knows why.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Ducked {
@@ -833,7 +833,7 @@ async fn wait_for_sink<H: Host>(host: &H, addr: &str) -> bool {
     }
 }
 
-/// PipeWire maps volume percent to gain cubically: dB = 60 · log10(v).
+/// `PipeWire` maps volume percent to gain cubically: dB = 60 · log10(v).
 fn duck_target(vol: u8, level_db: f64) -> u8 {
     let v = f64::from(vol.max(1)) / 100.0;
     let heard = level_db + 60.0 * v.log10();
@@ -846,7 +846,7 @@ fn duck_first(vol: u8) -> u8 {
     (f64::from(vol) * 10f64.powf(-DUCK_MIN_DB / 60.0)).round() as u8
 }
 
-/// RMS level of what is playing to the AirPods, before the sink volume.
+/// RMS level of what is playing to the `AirPods`, before the sink volume.
 fn measure_db(addr: &str) -> Option<f64> {
     let sink = audio::sink_for(addr)?;
     let mut child = audio::capture_cmd(&sink.name, 44_100, 2)?

@@ -5,6 +5,7 @@ use crate::commands::{self, Cmd};
 
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish"];
 
+#[must_use]
 pub fn script(shell: &str) -> Option<String> {
     match shell {
         "bash" => Some(bash()),

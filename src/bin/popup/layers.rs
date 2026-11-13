@@ -1,7 +1,7 @@
 //! The card in layers, so a frame of the entry moves the products
 //! without drawing them again.
 
-use tiny_skia::*;
+use tiny_skia::{FilterQuality, IntRect, Pixmap, PixmapPaint, Transform};
 
 use crate::anim::Art;
 #[cfg(test)]
@@ -152,7 +152,7 @@ impl Layers {
                 Part::BudL => sp.draw(&mut out, 0.0, -art.left * s, 1.0),
                 Part::BudR => {
                     let h = REAR_SCALE * art.right * s;
-                    sp.draw(&mut out, h * sin, -h * cos, 1.0)
+                    sp.draw(&mut out, h * sin, -h * cos, 1.0);
                 }
                 Part::ShadowL => sp.draw(&mut out, 0.0, 0.0, lighter(art.left)),
                 Part::ShadowR => sp.draw(&mut out, 0.0, 0.0, lighter(REAR_SCALE * art.right)),
@@ -203,7 +203,7 @@ mod tests {
                     off += 1;
                 }
             }
-            let share = off as f64 / (got.width() * got.height()) as f64;
+            let share = off as f64 / f64::from(got.width() * got.height());
             assert!(share < 0.005, "{model:?} @{scale}: {:.3} %", share * 100.0);
         }
     }

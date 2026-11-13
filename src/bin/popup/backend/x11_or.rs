@@ -65,8 +65,8 @@ impl Backend for X11Or {
         let mon = pick_monitor(&conn, root, want.as_deref()).unwrap_or(Rect {
             x: 0,
             y: 0,
-            w: screen.width_in_pixels as i32,
-            h: screen.height_in_pixels as i32,
+            w: i32::from(screen.width_in_pixels),
+            h: i32::from(screen.height_in_pixels),
         });
 
         let (depth, visual) =
@@ -174,7 +174,7 @@ impl Backend for X11Or {
 
     fn push_frame(&mut self, f: &Frame) -> Result<()> {
         let win = self.win.as_mut().context("push_frame before open")?;
-        if (f.w, f.h) != (win.w as u32, win.h as u32) {
+        if (f.w, f.h) != (u32::from(win.w), u32::from(win.h)) {
             bail!("frame {}x{} for a {}x{} window", f.w, f.h, win.w, win.h);
         }
 
@@ -191,10 +191,10 @@ impl Backend for X11Or {
         }
 
         let m = win.mon;
-        let x = (m.x + ((m.w - win.w as i32) / 2).max(0)) as i16;
+        let x = (m.x + ((m.w - i32::from(win.w)) / 2).max(0)) as i16;
         // The room the entry rises from reaches below the monitor's edge.
         let room = (crate::anim::RISE * win.scale).round() as i32;
-        let y = (m.y + m.h - win.h as i32 + room) as i16;
+        let y = (m.y + m.h - i32::from(win.h) + room) as i16;
 
         if !win.mapped {
             win.conn.map_window(win.window)?;
@@ -203,8 +203,8 @@ impl Backend for X11Or {
         win.conn.configure_window(
             win.window,
             &x11rb::protocol::xproto::ConfigureWindowAux::new()
-                .x(x as i32)
-                .y(y as i32)
+                .x(i32::from(x))
+                .y(i32::from(y))
                 .stack_mode(StackMode::ABOVE),
         )?;
         win.conn
@@ -382,7 +382,11 @@ fn pump(win: &mut Win) {
 }
 
 fn pointer_on_card(win: &Win) -> bool {
-    let Ok(Ok(p)) = win.conn.query_pointer(win.window).map(|c| c.reply()) else {
+    let Ok(Ok(p)) = win
+        .conn
+        .query_pointer(win.window)
+        .map(x11rb::cookie::Cookie::reply)
+    else {
         // Cannot tell: keep what the events said.
         return true;
     };
@@ -518,7 +522,7 @@ struct Rect {
 }
 
 /// Centring on the root window straddles the seam on a multi-head X
-/// screen, so pick one RandR monitor: the configured output, else the
+/// screen, so pick one `RandR` monitor: the configured output, else the
 /// one under the pointer (where one is working), else the primary, else
 /// the first.
 fn pick_monitor(conn: &RustConnection, root: Window, want: Option<&str>) -> Option<Rect> {
@@ -529,10 +533,10 @@ fn pick_monitor(conn: &RustConnection, root: Window, want: Option<&str>) -> Opti
         .ok()?
         .monitors;
     let rect = |m: &x11rb::protocol::randr::MonitorInfo| Rect {
-        x: m.x as i32,
-        y: m.y as i32,
-        w: m.width as i32,
-        h: m.height as i32,
+        x: i32::from(m.x),
+        y: i32::from(m.y),
+        w: i32::from(m.width),
+        h: i32::from(m.height),
     };
 
     if let Some(want) = want {
@@ -544,7 +548,7 @@ fn pick_monitor(conn: &RustConnection, root: Window, want: Option<&str>) -> Opti
         }
     }
     if let Some(p) = conn.query_pointer(root).ok().and_then(|c| c.reply().ok()) {
-        let (px, py) = (p.root_x as i32, p.root_y as i32);
+        let (px, py) = (i32::from(p.root_x), i32::from(p.root_y));
         if let Some(m) = mons
             .iter()
             .map(rect)

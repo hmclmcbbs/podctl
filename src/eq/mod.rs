@@ -1,10 +1,10 @@
-//! Parametric EQ for the AirPods output.
+//! Parametric EQ for the `AirPods` output.
 //!
-//! Ported from airpods-helper. The EQ is applied to the AirPods' sink only:
-//! on PipeWire with WirePlumber >= 0.5 it is a smart filter (default output
-//! untouched, survives profile switches); on older WirePlumber it is a
+//! Ported from airpods-helper. The EQ is applied to the `AirPods`' sink only:
+//! on `PipeWire` with `WirePlumber` >= 0.5 it is a smart filter (default output
+//! untouched, survives profile switches); on older `WirePlumber` it is a
 //! filter-chain linked to the sink with a default-sink redirect; on plain
-//! PulseAudio it is a null sink plus the daemon's own biquads.
+//! `PulseAudio` it is a null sink plus the daemon's own biquads.
 
 pub mod dsp;
 mod pipewire;
@@ -34,6 +34,7 @@ pub struct Effects {
 }
 
 impl Effects {
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         !self.crossfeed && self.balance == 0 && !self.mono
     }
@@ -46,15 +47,16 @@ pub type Address = String;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Backend {
-    /// PipeWire + WirePlumber ≥ 0.5 smart filter.
+    /// `PipeWire` + `WirePlumber` ≥ 0.5 smart filter.
     PipeWire,
-    /// PipeWire with older WirePlumber: default-sink redirection.
+    /// `PipeWire` with older `WirePlumber`: default-sink redirection.
     PipeWireLegacy,
     PulseAudio,
     None,
 }
 
 impl Backend {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::PipeWire => "pipewire",
@@ -226,13 +228,13 @@ async fn run(
                 restore.pipewire,
                 generation,
             )
-            .await
+            .await;
         }
         Backend::PulseAudio => {
             if !effects.is_empty() {
                 warn!("crossfeed/balance/mono are only implemented on the PipeWire backend");
             }
-            pulse::supervise(preset, address, status, restore.pulse).await
+            pulse::supervise(preset, address, status, restore.pulse).await;
         }
         Backend::None => unreachable!(),
     }
@@ -287,12 +289,12 @@ impl EqManager {
         }
     }
 
-    /// Select a preset (or `None` to turn EQ off) and apply it if the AirPods
+    /// Select a preset (or `None` to turn EQ off) and apply it if the `AirPods`
     /// are connected.
     pub async fn select(&mut self, preset: Option<EqPreset>) {
         self.preset = preset;
         self.status
-            .preset(self.preset.as_ref().map(|p| p.id.as_str()).unwrap_or(""));
+            .preset(self.preset.as_ref().map_or("", |p| p.id.as_str()));
         self.restart().await;
     }
 
@@ -302,7 +304,7 @@ impl EqManager {
         self.restart().await;
     }
 
-    /// The AirPods' audio connection came up (`Some`) or went away (`None`).
+    /// The `AirPods`' audio connection came up (`Some`) or went away (`None`).
     pub async fn set_device(&mut self, device: Option<Address>) {
         if self.device == device {
             return;
@@ -311,6 +313,7 @@ impl EqManager {
         self.restart().await;
     }
 
+    #[must_use]
     pub fn preset_id(&self) -> Option<&str> {
         self.preset.as_ref().map(|p| p.id.as_str())
     }

@@ -8,10 +8,10 @@ use crate::icons;
 #[derive(Clone, Debug, Default)]
 pub struct TrayState {
     /// Whether podctld answered last time we asked. Without it a dead
-    /// daemon looked exactly like AirPods that are switched off.
+    /// daemon looked exactly like `AirPods` that are switched off.
     pub daemon_up: bool,
     pub connected: bool,
-    /// Whether the daemon has a pair of AirPods to connect to at all.
+    /// Whether the daemon has a pair of `AirPods` to connect to at all.
     pub paired: bool,
     pub name: Option<String>,
     pub model: Option<String>,

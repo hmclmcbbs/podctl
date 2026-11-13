@@ -103,7 +103,7 @@ pub struct Config {
     pub duration_ms: u64,
     /// Output (e.g. `eDP-1`) to show the bubble on. `None` leaves it to
     /// the compositor on Wayland; on X11 the monitor under the pointer,
-    /// then the RandR primary.
+    /// then the `RandR` primary.
     pub output: Option<String>,
 }
 

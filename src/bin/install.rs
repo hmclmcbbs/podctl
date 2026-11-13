@@ -356,11 +356,7 @@ pub fn install(args: &[String]) -> i32 {
         println!("  bash/zsh:  export PATH=\"$HOME/.local/bin:$PATH\"");
         println!("  fish:      set -Ux fish_user_paths $HOME/.local/bin $fish_user_paths");
     }
-    if !no_manpages
-        && std::env::var("MANPATH")
-            .map(|m| !m.contains(".local/share/man"))
-            .unwrap_or(true)
-    {
+    if !no_manpages && std::env::var("MANPATH").map_or(true, |m| !m.contains(".local/share/man")) {
         let manpath_dir = dirs.data.join("man");
         if !is_in_default_manpath(&manpath_dir) {
             println!();
@@ -633,7 +629,7 @@ impl XdgPaths {
     }
 
     fn all(&self) -> Vec<PathBuf> {
-        let mut v: Vec<PathBuf> = self.bin.to_vec();
+        let mut v: Vec<PathBuf> = self.bin.clone();
         v.extend(self.unit.iter().cloned());
         v.extend(self.man.iter().cloned());
         v.extend(self.completion.iter().cloned());
@@ -660,7 +656,7 @@ impl XdgPaths {
         [&self.config_dir, &self.state_dir]
             .iter()
             .filter(|p| p.exists())
-            .map(|p| p.to_path_buf())
+            .map(|p| (*p).clone())
             .collect()
     }
 
@@ -828,7 +824,7 @@ fn quietly(cmd: &str, args: &[&str]) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// Add `entry` to a GVariant string list as gsettings prints it.
+/// Add `entry` to a `GVariant` string list as gsettings prints it.
 fn with_entry(list: &str, entry: &str) -> String {
     let inner = list
         .trim_start_matches("@as ")
@@ -1000,8 +996,7 @@ pub fn have_systemctl() -> bool {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .is_ok_and(|s| s.success())
 }
 
 #[cfg(test)]

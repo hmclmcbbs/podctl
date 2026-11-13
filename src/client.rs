@@ -53,6 +53,7 @@ pub struct Client {
 impl Client {
     /// `None` when nothing is listening on the socket — the caller then
     /// runs standalone or says the daemon is missing.
+    #[must_use]
     pub fn connect() -> Option<Self> {
         Self::connect_at(&socket_path())
     }
@@ -118,7 +119,8 @@ impl Client {
 
 /// How long an answer may take. Everything that reads cached state is
 /// immediate, but `pair` scans for twelve seconds before it answers at
-/// all, and BlueZ takes its time over a connect.
+/// all, and `BlueZ` takes its time over a connect.
+#[must_use]
 pub fn timeout_for(req: &Request) -> Duration {
     let secs = match req {
         Request::Pair { .. } => 45,
@@ -131,6 +133,7 @@ pub fn timeout_for(req: &Request) -> Duration {
 /// Who is on the other end: the daemon's version and protocol. `None`
 /// when no daemon is listening; `Some(None)` when one is, but is too old
 /// to introduce itself.
+#[must_use]
 pub fn hello() -> Option<Option<Hello>> {
     let mut client = Client::connect()?;
     match client.request(&Request::Hello, Duration::from_secs(2)) {
@@ -144,6 +147,7 @@ pub fn hello() -> Option<Option<Hello>> {
 /// What to tell the user when the daemon on the socket is not the one
 /// this binary belongs to. `None` when they match, or when there is no
 /// daemon at all.
+#[must_use]
 pub fn version_mismatch() -> Option<String> {
     let ours = env!("CARGO_PKG_VERSION");
     match hello()? {

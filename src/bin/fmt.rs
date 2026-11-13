@@ -210,7 +210,7 @@ fn settings_line(s: &DeviceState) -> String {
         parts.push(format!("tone-on-press {}", on_off(tone)));
     }
     if let Some(left) = set.press_action_left {
-        let right = set.press_action_right.map(|a| a.as_str()).unwrap_or("?");
+        let right = set.press_action_right.map_or("?", |a| a.as_str());
         parts.push(format!("press L {} / R {right}", left.as_str()));
     }
     parts.join(" · ")
@@ -439,7 +439,7 @@ pub fn print_event(e: &Event) {
         Event::Connected { name, address } => println!("connected     {name}  ({address})"),
         Event::Disconnected => println!("disconnected"),
         Event::Battery(b) => {
-            let f = |o: Option<u8>| o.map(|v| format!("{v}%")).unwrap_or_else(|| "--".into());
+            let f = |o: Option<u8>| o.map_or_else(|| "--".into(), |v| format!("{v}%"));
             println!(
                 "battery       L {}  R {}  C {}",
                 f(b.left),
@@ -458,7 +458,7 @@ pub fn print_event(e: &Event) {
             println!(
                 "conv          {}",
                 on_off(*conv == podctl::ConvAwareness::On)
-            )
+            );
         }
         Event::Press { side, kind } => {
             let s = match side {
@@ -488,7 +488,7 @@ fn on_off(b: bool) -> &'static str {
 /// to primary/secondary if your unit behaves differently; `PODS_NO_LR`
 /// is the old name and still works.
 fn format_in_ear(in_ear: &InEar) -> String {
-    use EarStatus::*;
+    use EarStatus::{InCase, InEar, OutOfEar, Unknown};
     let no_lr =
         std::env::var_os("PODCTL_NO_LR").is_some() || std::env::var_os("PODS_NO_LR").is_some();
     let (a_label, b_label) = if no_lr {
@@ -508,8 +508,7 @@ fn format_in_ear(in_ear: &InEar) -> String {
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// `podctl eq` status line.

@@ -1,0 +1,63 @@
+name = "AirPods Max · crinacle"
+description = "AutoEq parametric EQ from the crinacle measurement (FluidEQ / AutoEq dataset)"
+preamp = -5.0
+
+[[bands]]
+type = "lowshelf"
+freq = 105.0
+q = 0.70
+gain = 1.2
+
+[[bands]]
+type = "peaking"
+freq = 4633.0
+q = 0.59
+gain = 4.2
+
+[[bands]]
+type = "peaking"
+freq = 190.0
+q = 0.67
+gain = -2.7
+
+[[bands]]
+type = "peaking"
+freq = 973.0
+q = 1.47
+gain = -2.9
+
+[[bands]]
+type = "peaking"
+freq = 28.0
+q = 0.75
+gain = -7.4
+
+[[bands]]
+type = "highshelf"
+freq = 10000.0
+q = 0.70
+gain = -5.1
+
+[[bands]]
+type = "peaking"
+freq = 2973.0
+q = 3.34
+gain = -1.5
+
+[[bands]]
+type = "peaking"
+freq = 2039.0
+q = 3.25
+gain = 1.1
+
+[[bands]]
+type = "peaking"
+freq = 7594.0
+q = 5.82
+gain = 2.4
+
+[[bands]]
+type = "peaking"
+freq = 4104.0
+q = 5.23
+gain = 1.2

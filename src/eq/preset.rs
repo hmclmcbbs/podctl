@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use tracing::warn;
 
 /// `~/.config/podctl/eq/` — user EQ presets.
+#[must_use]
 pub fn presets_dir() -> std::path::PathBuf {
     crate::xdg::config_dir().join("eq")
 }
@@ -52,6 +53,50 @@ const BUILTIN: &[(&str, &str)] = &[
     ("classical", include_str!("../../presets/classical.toml")),
     ("electronic", include_str!("../../presets/electronic.toml")),
     ("hip-hop", include_str!("../../presets/hip-hop.toml")),
+    // Downloaded AutoEq parametric curves (FluidEQ dataset): one per
+    // measurement source, so a model has several to pick from.
+    ("ap2-rtings", include_str!("../../presets/ap2-rtings.toml")),
+    ("ap3-rtings", include_str!("../../presets/ap3-rtings.toml")),
+    (
+        "apmax-crinacle",
+        include_str!("../../presets/apmax-crinacle.toml"),
+    ),
+    (
+        "apmax-oratory1990",
+        include_str!("../../presets/apmax-oratory1990.toml"),
+    ),
+    (
+        "apmax-oratory1990-pleather",
+        include_str!("../../presets/apmax-oratory1990-pleather.toml"),
+    ),
+    (
+        "apmax-rtings",
+        include_str!("../../presets/apmax-rtings.toml"),
+    ),
+    (
+        "apmax-rtings-2",
+        include_str!("../../presets/apmax-rtings-2.toml"),
+    ),
+    (
+        "appro-crinacle",
+        include_str!("../../presets/appro-crinacle.toml"),
+    ),
+    (
+        "appro-hypethesonics",
+        include_str!("../../presets/appro-hypethesonics.toml"),
+    ),
+    (
+        "appro-rtings",
+        include_str!("../../presets/appro-rtings.toml"),
+    ),
+    (
+        "appro-superreview",
+        include_str!("../../presets/appro-superreview.toml"),
+    ),
+    (
+        "appro2-rtings",
+        include_str!("../../presets/appro2-rtings.toml"),
+    ),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +111,7 @@ pub enum FilterType {
 }
 
 impl FilterType {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Peaking => "peaking",
@@ -77,6 +123,7 @@ impl FilterType {
         }
     }
 
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "peaking" | "peak" | "pk" => Self::Peaking,
@@ -90,6 +137,7 @@ impl FilterType {
     }
 
     /// Whether the filter's gain parameter has any effect.
+    #[must_use]
     pub fn uses_gain(self) -> bool {
         matches!(self, Self::Peaking | Self::Lowshelf | Self::Highshelf)
     }
@@ -212,6 +260,7 @@ impl EqPreset {
     }
 
     /// A preset that doesn't change the signal needs no filter at all.
+    #[must_use]
     pub fn is_flat(&self) -> bool {
         self.preamp.abs() < 0.001
             && self
@@ -323,6 +372,7 @@ fn toml_stems(dir: &Path) -> Vec<String> {
         .collect()
 }
 
+#[must_use]
 pub fn slug(s: &str) -> String {
     let raw: String = s
         .to_lowercase()
@@ -341,7 +391,7 @@ pub fn slug(s: &str) -> String {
         .to_string()
 }
 
-/// Parse an AutoEQ `ParametricEQ.txt` / Equalizer APO file and save it as a
+/// Parse an `AutoEQ` `ParametricEQ.txt` / Equalizer APO file and save it as a
 /// user preset. Returns the new preset id.
 pub fn import_text(text: &str, name: Option<&str>) -> Result<String, String> {
     let mut preamp = 0.0f64;
@@ -391,9 +441,7 @@ pub fn import_text(text: &str, name: Option<&str>) -> Result<String, String> {
     if bands.is_empty() {
         return Err("no enabled filters found — is this an AutoEQ ParametricEQ.txt?".into());
     }
-    let display = name
-        .map(str::to_string)
-        .unwrap_or_else(|| "Imported preset".to_string());
+    let display = name.map_or_else(|| "Imported preset".to_string(), str::to_string);
     let mut id = slug(name.unwrap_or("imported"));
     if id.is_empty() {
         id = "imported".to_string();

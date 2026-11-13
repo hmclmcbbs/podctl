@@ -17,10 +17,10 @@ fn path() -> PathBuf {
 fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
+#[must_use]
 pub fn load() -> Stats {
     std::fs::read_to_string(path())
         .ok()

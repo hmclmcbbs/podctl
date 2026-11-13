@@ -1,9 +1,9 @@
-//! BlueZ link + state refresher.
+//! `BlueZ` link + state refresher.
 //!
-//! Polls BlueZ via `bluetoothctl` on a slow cadence to keep the cached
+//! Polls `BlueZ` via `bluetoothctl` on a slow cadence to keep the cached
 //! `DeviceState` in sync with reality — connection state, name, address,
 //! capabilities, trust, RSSI. Audio side gets refreshed at the same time
-//! out of PipeWire.
+//! out of `PipeWire`.
 //!
 //! The proper AAP/L2CAP loop will live alongside this once the byte
 //! captures land; until then battery/in-ear/buttons show no live data
@@ -22,11 +22,11 @@ use podctl::{
 use super::{Daemon, aap::AapTask};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(3);
-/// After the AAP link breaks, BlueZ usually reports the disconnect a
+/// After the AAP link breaks, `BlueZ` usually reports the disconnect a
 /// moment later; until the next poll `status` would show the old state.
 const LINK_DROP_SETTLE: Duration = Duration::from_millis(300);
 
-/// Wait after a BlueZ connect edge before the first L2CAP attempt — the
+/// Wait after a `BlueZ` connect edge before the first L2CAP attempt — the
 /// device is usually still bringing up its profiles.
 const AAP_SETTLE: Duration = Duration::from_millis(800);
 /// First and last delay of the respawn backoff after the AAP thread dies.
@@ -160,23 +160,23 @@ pub async fn run(daemon: Arc<Daemon>) {
             aap.watchdog(&daemon).await;
         }
         tokio::select! {
-            _ = sleep(if prev_connected {
+            () = sleep(if prev_connected {
                 POLL_INTERVAL
             } else {
                 Duration::from_secs(1)
             }) => {}
-            _ = daemon.link_wake.notified() => sleep(LINK_DROP_SETTLE).await,
+            () = daemon.link_wake.notified() => sleep(LINK_DROP_SETTLE).await,
         }
     }
 }
 
-/// Keeps the AAP worker alive for as long as BlueZ says we are
+/// Keeps the AAP worker alive for as long as `BlueZ` says we are
 /// connected.
 ///
 /// Previously the task was spawned once per connect edge and never
 /// looked at again. Two everyday cases left the slot holding a dead
 /// thread — an L2CAP connect that lost the race with the device's own
-/// profile setup, and a socket the AirPods dropped while the ACL link
+/// profile setup, and a socket the `AirPods` dropped while the ACL link
 /// stayed up. Either way the daemon kept reporting "connected" with an
 /// empty battery until the user disconnected by hand. Now a finished
 /// thread is reaped and respawned under an exponential backoff.
@@ -313,7 +313,7 @@ impl AapSupervisor {
         Daemon::touch(&mut s);
     }
 
-    /// The AirPods only push battery on change and once after subscribing.
+    /// The `AirPods` only push battery on change and once after subscribing.
     /// If that one dump is lost — a frame dropped during profile setup, a
     /// resubscribe the device ignored while busy — nothing ever refills
     /// it and the tray/popup show "—" for the whole session. Ask again.
@@ -374,8 +374,8 @@ fn backoff(fails: u32) -> Duration {
         .min(AAP_RETRY_MAX)
 }
 
-/// Build a full DeviceState by querying BlueZ + PipeWire right now.
-/// Returns the default (everything empty) when no AirPods are paired.
+/// Build a full `DeviceState` by querying `BlueZ` + `PipeWire` right now.
+/// Returns the default (everything empty) when no `AirPods` are paired.
 fn snapshot_now() -> podctl::DeviceState {
     let mut s = podctl::DeviceState::default();
     if let Some(dev) = bluez::primary_airpods() {
@@ -422,8 +422,7 @@ fn redact_mac(mac: &str) -> String {
 pub fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 // Request-side helpers: daemon dispatch calls into these for BlueZ ops.

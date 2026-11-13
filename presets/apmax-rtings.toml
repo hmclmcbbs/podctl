@@ -1,0 +1,63 @@
+name = "AirPods Max · Rtings"
+description = "AutoEq parametric EQ from the Rtings measurement (FluidEQ / AutoEq dataset)"
+preamp = -4.0
+
+[[bands]]
+type = "peaking"
+freq = 20.0
+q = 0.80
+gain = -2.8
+
+[[bands]]
+type = "lowshelf"
+freq = 105.0
+q = 0.71
+gain = 0.0
+
+[[bands]]
+type = "peaking"
+freq = 210.0
+q = 1.50
+gain = -1.5
+
+[[bands]]
+type = "peaking"
+freq = 1200.0
+q = 1.40
+gain = -2.4
+
+[[bands]]
+type = "highshelf"
+freq = 1300.0
+q = 0.71
+gain = 4.5
+
+[[bands]]
+type = "peaking"
+freq = 2900.0
+q = 5.00
+gain = -0.8
+
+[[bands]]
+type = "peaking"
+freq = 4920.0
+q = 6.00
+gain = -2.5
+
+[[bands]]
+type = "peaking"
+freq = 6300.0
+q = 6.00
+gain = -1.0
+
+[[bands]]
+type = "peaking"
+freq = 8450.0
+q = 7.00
+gain = -2.0
+
+[[bands]]
+type = "highshelf"
+freq = 11000.0
+q = 0.71
+gain = -9.0

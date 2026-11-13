@@ -121,7 +121,7 @@ impl L2capStream {
         let rc = unsafe {
             connect(
                 owned.as_raw_fd(),
-                &addr,
+                &raw const addr,
                 std::mem::size_of::<SockaddrL2>() as u32,
             )
         };
@@ -186,7 +186,7 @@ fn wait_connected(fd: RawFd, timeout: Duration, cancel: &dyn Fn() -> bool) -> io
             revents: 0,
         };
         let slice = left.min(CONNECT_SLICE).as_millis() as i32;
-        let rc = unsafe { poll(&mut pfd, 1, slice) };
+        let rc = unsafe { poll(&raw mut pfd, 1, slice) };
         if rc < 0 {
             let e = last_err();
             if e.kind() == io::ErrorKind::Interrupted {
@@ -289,7 +289,7 @@ impl Write for L2capStream {
     }
 }
 
-/// Parses "AA:BB:CC:DD:EE:FF" → [FF, EE, DD, CC, BB, AA] (sockaddr_l2 wants
+/// Parses "AA:BB:CC:DD:EE:FF" → [FF, EE, DD, CC, BB, AA] (`sockaddr_l2` wants
 /// the address LSB-first).
 fn parse_mac(s: &str) -> Option<[u8; 6]> {
     let mut out = [0u8; 6];

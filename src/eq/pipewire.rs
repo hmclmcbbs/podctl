@@ -1,15 +1,15 @@
-//! PipeWire EQ backend.
+//! `PipeWire` EQ backend.
 //!
 //! The filter chain runs in a child `pipewire -c <conf>` process owned by the
-//! daemon (the same way PipeWire's own `filter-chain.conf` is meant to be run),
+//! daemon (the same way `PipeWire`'s own `filter-chain.conf` is meant to be run),
 //! so it lives exactly as long as we want it and dies with the daemon.
 //!
-//! * **Smart filter** (WirePlumber ≥ 0.5): the EQ sink is declared as a
-//!   WirePlumber smart filter targeting the AirPods by Bluetooth address.
-//!   WirePlumber transparently inserts it in front of the AirPods for any
+//! * **Smart filter** (`WirePlumber` ≥ 0.5): the EQ sink is declared as a
+//!   `WirePlumber` smart filter targeting the `AirPods` by Bluetooth address.
+//!   `WirePlumber` transparently inserts it in front of the `AirPods` for any
 //!   stream headed there; the user's default sink is never touched, and it
 //!   survives A2DP ⇄ HFP profile switches.
-//! * **Legacy** (older WirePlumber): the EQ output is pinned to the AirPods
+//! * **Legacy** (older WirePlumber): the EQ output is pinned to the `AirPods`
 //!   sink by node name and the EQ sink is made the default output while
 //!   active; the previous default is restored when EQ stops.
 
@@ -36,7 +36,7 @@ const SURROUND_SINK: &str = "podctl_surround";
 pub const SINK_PREFIX: &str = "airpods_eq_sink";
 pub const OUT_PREFIX: &str = "airpods_eq_output";
 
-/// Probe for a usable PipeWire. Returns `Some(smart_filters_supported)`.
+/// Probe for a usable `PipeWire`. Returns `Some(smart_filters_supported)`.
 pub async fn detect() -> Option<bool> {
     // The server must be up and we must be able to spawn our own instance.
     run_cmd("pw-cli", &["info", "0"]).await.ok()?;
@@ -98,13 +98,13 @@ fn label(t: FilterType) -> &'static str {
 }
 
 pub enum Routing<'a> {
-    /// WirePlumber smart filter matched on the AirPods' BT address.
+    /// `WirePlumber` smart filter matched on the `AirPods`' BT address.
     Smart { address: Address },
     /// Explicit link to a sink node by name.
     Target { node_name: &'a str },
 }
 
-/// Build a standalone PipeWire client config that hosts the filter chain.
+/// Build a standalone `PipeWire` client config that hosts the filter chain.
 pub fn generate_config(
     preset: &EqPreset,
     effects: &super::Effects,
@@ -119,7 +119,7 @@ pub fn generate_config(
                 "\n        filter.smart = true\
                  \n        filter.smart.name = \"airpods-helper-eq\"\
                  \n        filter.smart.target = {{ api.bluez5.address = {} media.class = \"Audio/Sink\" }}",
-                spa_str(&address.to_string())
+                spa_str(&address.clone())
             ),
             String::new(),
         ),
@@ -259,7 +259,7 @@ context.modules = [
     let inputs = ["eqL_preamp:In".to_string(), "eqR_preamp:In".to_string()];
 
     if effects.crossfeed {
-        let cross = (effects.crossfeed_strength.clamp(1, 80) as f64 / 100.0).clamp(0.01, 0.8);
+        let cross = (f64::from(effects.crossfeed_strength.clamp(1, 80)) / 100.0).clamp(0.01, 0.8);
         let main = 1.0 - cross;
         nodes.push(format!(
             "          {{ type = builtin name = xfL label = mixer \
@@ -289,7 +289,7 @@ context.modules = [
     }
 
     if effects.balance != 0 {
-        let b = effects.balance.clamp(-100, 100) as f64 / 100.0;
+        let b = f64::from(effects.balance.clamp(-100, 100)) / 100.0;
         let gl = if b > 0.0 { 1.0 - b } else { 1.0 };
         let gr = if b < 0.0 { 1.0 + b } else { 1.0 };
         // There is no `gain` builtin label here; a high shelf at 0 Hz is
@@ -406,8 +406,7 @@ context.modules = [
 
 fn runtime_dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
+        .map_or_else(std::env::temp_dir, PathBuf::from)
         .join("airpods-helper")
 }
 
@@ -444,7 +443,9 @@ async fn spawn(config: &str, last_line: Arc<std::sync::Mutex<String>>) -> std::i
             let mut lines = tokio::io::BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 if !line.trim().is_empty() {
-                    *last_line.lock().unwrap_or_else(|e| e.into_inner()) = line;
+                    *last_line
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = line;
                 }
             }
         });
@@ -492,11 +493,11 @@ struct PwInfo {
     props: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
-/// Name of the AirPods' PipeWire output node, if it currently exists.
+/// Name of the `AirPods`' `PipeWire` output node, if it currently exists.
 pub async fn find_bluez_sink(address: &Address) -> Option<String> {
     let dump = run_cmd("pw-dump", &[]).await.ok()?;
     let objects: Vec<PwObject> = serde_json::from_str(&dump).ok()?;
-    let want = address.to_string();
+    let want = address.clone();
     objects.into_iter().find_map(|o| {
         let props = o.info?.props?;
         let get = |k: &str| props.get(k).and_then(|v| v.as_str());
@@ -631,7 +632,7 @@ async fn move_sink_inputs(from: &str, to: &str) {
 }
 
 /// Run the EQ until cancelled (the task is aborted). Restarts the filter
-/// process with backoff if it dies (e.g. PipeWire restarted).
+/// process with backoff if it dies (e.g. `PipeWire` restarted).
 pub async fn supervise(
     preset: EqPreset,
     address: Address,
@@ -647,12 +648,11 @@ pub async fn supervise(
         // Wait until the AirPods' audio sink exists (A2DP can come up a few
         // seconds after connecting, and goes away during calls).
         let sink = loop {
-            match find_bluez_sink(&address).await {
-                Some(sink) => break sink,
-                None => {
-                    status.waiting();
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                }
+            if let Some(sink) = find_bluez_sink(&address).await {
+                break sink;
+            } else {
+                status.waiting();
+                tokio::time::sleep(Duration::from_secs(2)).await;
             }
         };
 
@@ -738,7 +738,7 @@ pub async fn supervise(
             let every = Duration::from_secs(if current.is_some() { 30 } else { 3 });
             tokio::select! {
                 exit = child.wait() => break Some(exit),
-                _ = tokio::time::sleep(every) => {}
+                () = tokio::time::sleep(every) => {}
             }
         };
 
@@ -752,7 +752,10 @@ pub async fn supervise(
         if started.elapsed() > Duration::from_secs(60) {
             backoff = Duration::from_secs(1); // it ran fine for a while; this is a fresh failure
         }
-        let detail = last_line.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let detail = last_line
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let msg = match exit {
             Ok(code) => format!("PipeWire filter chain exited ({code}) {detail}"),
             Err(e) => format!("PipeWire filter chain failed: {e}"),
@@ -764,8 +767,8 @@ pub async fn supervise(
     }
 }
 
-/// Remove the drop-in older versions wrote into PipeWire's own config dir.
-/// It loaded an unrouted "AirPods EQ" sink into the main PipeWire process on
+/// Remove the drop-in older versions wrote into `PipeWire`'s own config dir.
+/// It loaded an unrouted "`AirPods` EQ" sink into the main `PipeWire` process on
 /// every restart.
 pub async fn remove_legacy_dropin() {
     let base = std::env::var_os("XDG_CONFIG_HOME")

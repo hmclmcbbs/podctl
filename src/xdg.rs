@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 /// Falls back to `/tmp` rather than failing: a daemon with no `HOME` is
 /// better off writing somewhere than not running.
+#[must_use]
 pub fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
 }
@@ -24,14 +25,17 @@ fn dir(var: &str, default: &[&str]) -> PathBuf {
     }
 }
 
+#[must_use]
 pub fn config_home() -> PathBuf {
     dir("XDG_CONFIG_HOME", &[".config"])
 }
 
+#[must_use]
 pub fn data_home() -> PathBuf {
     dir("XDG_DATA_HOME", &[".local", "share"])
 }
 
+#[must_use]
 pub fn state_home() -> PathBuf {
     dir("XDG_STATE_HOME", &[".local", "state"])
 }
@@ -65,6 +69,7 @@ pub fn gnome_extension_dirs(uuid: &str) -> Vec<PathBuf> {
 
 /// Whether the session is GNOME, whose panel and tray want their own
 /// handling.
+#[must_use]
 pub fn on_gnome() -> bool {
     std::env::var("XDG_CURRENT_DESKTOP")
         .is_ok_and(|d| d.split(':').any(|part| part.eq_ignore_ascii_case("gnome")))
@@ -72,12 +77,14 @@ pub fn on_gnome() -> bool {
 
 /// `~/.config/podctl`, where `daemon.toml`, `tray.toml` and
 /// `popup.toml` live.
+#[must_use]
 pub fn config_dir() -> PathBuf {
     config_home().join("podctl")
 }
 
 /// `~/.local/state/podctl`, for the proximity keys and the ducking
 /// note — data podctl wrote itself and can live without.
+#[must_use]
 pub fn state_dir() -> PathBuf {
     state_home().join("podctl")
 }

@@ -29,7 +29,7 @@ fn which(bin: &str) -> Option<std::path::PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// CAP_NET_RAW (bit 13) held by the running daemon, from /proc.
+/// `CAP_NET_RAW` (bit 13) held by the running daemon, from /proc.
 fn daemon_cap_net_raw() -> Option<bool> {
     let pid = cmd("pgrep", &["-x", "podctld"])?
         .lines()
@@ -76,8 +76,7 @@ pub fn checks() -> Vec<Check> {
         critical: true,
         detail: bt
             .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "not found".into()),
+            .map_or_else(|| "not found".into(), |p| p.display().to_string()),
         fix: Some("install bluez-utils (provides bluetoothctl)"),
     });
     if bt.is_some() {
@@ -232,5 +231,5 @@ pub fn run(json: bool, pretty: bool) -> i32 {
             println!("{failed} critical problem(s) — see the fixes above");
         }
     }
-    if failed == 0 { 0 } else { 1 }
+    i32::from(failed != 0)
 }

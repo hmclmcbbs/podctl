@@ -2,7 +2,10 @@
 
 use std::cell::Cell;
 
-use tiny_skia::*;
+use tiny_skia::{
+    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path, PathBuilder,
+    Pixmap, PixmapPaint, Point, Rect, Shader, SpreadMode, Stroke, Transform,
+};
 
 use crate::assets::{UI_FONT, ui_font};
 
@@ -71,10 +74,10 @@ pub struct Ob<'a> {
 }
 impl ttf_parser::OutlineBuilder for Ob<'_> {
     fn move_to(&mut self, x: f32, y: f32) {
-        self.pb.move_to(self.x + x * self.k, self.y - y * self.k)
+        self.pb.move_to(self.x + x * self.k, self.y - y * self.k);
     }
     fn line_to(&mut self, x: f32, y: f32) {
-        self.pb.line_to(self.x + x * self.k, self.y - y * self.k)
+        self.pb.line_to(self.x + x * self.k, self.y - y * self.k);
     }
     fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
         self.pb.quad_to(
@@ -82,7 +85,7 @@ impl ttf_parser::OutlineBuilder for Ob<'_> {
             self.y - y1 * self.k,
             self.x + x * self.k,
             self.y - y * self.k,
-        )
+        );
     }
     fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
         self.pb.cubic_to(
@@ -92,10 +95,10 @@ impl ttf_parser::OutlineBuilder for Ob<'_> {
             self.y - y2 * self.k,
             self.x + x * self.k,
             self.y - y * self.k,
-        )
+        );
     }
     fn close(&mut self) {
-        self.pb.close()
+        self.pb.close();
     }
 }
 
@@ -111,7 +114,7 @@ fn latin_face() -> ttf_parser::Face<'static> {
 }
 
 fn advance(f: &ttf_parser::Face, g: ttf_parser::GlyphId, px: f32) -> f32 {
-    f.glyph_hor_advance(g).unwrap_or(0) as f32 * (px / f.units_per_em() as f32)
+    f32::from(f.glyph_hor_advance(g).unwrap_or(0)) * (px / f32::from(f.units_per_em()))
 }
 
 pub fn text_w(s: &str, px: f32, track: f32) -> f32 {
@@ -121,10 +124,7 @@ pub fn text_w(s: &str, px: f32, track: f32) -> f32 {
     for c in s.chars() {
         total += match primary.glyph_index(c) {
             Some(g) => advance(&primary, g, px),
-            None => latin
-                .glyph_index(c)
-                .map(|g| advance(&latin, g, px))
-                .unwrap_or(0.0),
+            None => latin.glyph_index(c).map_or(0.0, |g| advance(&latin, g, px)),
         } + track;
     }
     total - track
@@ -156,7 +156,7 @@ pub fn text(
                 None => continue,
             },
         };
-        let k = px / f.units_per_em() as f32;
+        let k = px / f32::from(f.units_per_em());
         let mut ob = Ob {
             pb: &mut pb,
             x: pen,
@@ -164,7 +164,7 @@ pub fn text(
             k,
         };
         f.outline_glyph(g, &mut ob);
-        pen += f.glyph_hor_advance(g).unwrap_or(0) as f32 * k + track;
+        pen += f32::from(f.glyph_hor_advance(g).unwrap_or(0)) * k + track;
     }
     if let Some(p) = pb.finish() {
         let paint = paint(color);
@@ -221,9 +221,9 @@ pub fn arc(cx: f32, cy: f32, r: f32, a0: f32, a1: f32) -> Option<Path> {
         let t = a0 + (a1 - a0) * i as f32 / n as f32;
         let (x, y) = (cx + r * t.cos(), cy + r * t.sin());
         if i == 0 {
-            pb.move_to(x, y)
+            pb.move_to(x, y);
         } else {
-            pb.line_to(x, y)
+            pb.line_to(x, y);
         }
     }
     pb.finish()
@@ -318,7 +318,7 @@ pub fn blur(pm: &mut Pixmap, r: usize) {
                 let win = 2 * r + 1;
                 for i in 0..(r + 1).min(inner) {
                     for c in 0..4 {
-                        acc[c] += src[idx(i) + c] as u32;
+                        acc[c] += u32::from(src[idx(i) + c]);
                     }
                 }
                 for i in 0..inner {
@@ -327,12 +327,12 @@ pub fn blur(pm: &mut Pixmap, r: usize) {
                     }
                     if i + r + 1 < inner {
                         for c in 0..4 {
-                            acc[c] += src[idx(i + r + 1) + c] as u32;
+                            acc[c] += u32::from(src[idx(i + r + 1) + c]);
                         }
                     }
                     if i >= r {
                         for c in 0..4 {
-                            acc[c] -= src[idx(i - r) + c] as u32;
+                            acc[c] -= u32::from(src[idx(i - r) + c]);
                         }
                     }
                 }

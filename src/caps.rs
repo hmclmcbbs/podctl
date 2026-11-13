@@ -21,12 +21,13 @@ pub enum Model {
 impl Model {
     /// Bluetooth Modalias product code → model. 0x2024 (Pro 2 USB-C) is
     /// hardware-verified; the rest cross-referenced against The Apple Wiki
-    /// Bluetooth PIDs page and OpenPods' BLE proximity-pair table.
+    /// Bluetooth PIDs page and `OpenPods`' BLE proximity-pair table.
     ///
-    /// AirPods 4 (non-ANC) is intentionally not mapped — no public PID has
-    /// surfaced yet. An unknown code still detects as AirPods via the BlueZ
+    /// `AirPods` 4 (non-ANC) is intentionally not mapped — no public PID has
+    /// surfaced yet. An unknown code still detects as `AirPods` via the `BlueZ`
     /// icon and falls back to `Capabilities::conservative`, so the bud
     /// still shows up; only model-specific features are gated.
+    #[must_use]
     pub fn from_code(code: u16) -> Self {
         match code {
             0x2002 => Model::Gen1,
@@ -44,6 +45,7 @@ impl Model {
         }
     }
 
+    #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Model::Gen1 => "AirPods (1st gen)",
@@ -62,6 +64,7 @@ impl Model {
         }
     }
 
+    #[must_use]
     pub fn capabilities(self) -> Capabilities {
         match self {
             Model::Gen1 | Model::Gen2 | Model::Gen3 | Model::Gen4 => Capabilities {
@@ -177,6 +180,7 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
+    #[must_use]
     pub fn conservative(model: Model) -> Self {
         Self {
             model,

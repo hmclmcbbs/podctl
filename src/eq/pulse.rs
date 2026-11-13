@@ -1,6 +1,6 @@
-//! PulseAudio EQ backend (for systems without PipeWire).
+//! `PulseAudio` EQ backend (for systems without `PipeWire`).
 //!
-//! PulseAudio has no built-in parametric EQ we can drive, so we do the DSP
+//! `PulseAudio` has no built-in parametric EQ we can drive, so we do the DSP
 //! ourselves:
 //!
 //! ```text
@@ -8,9 +8,9 @@
 //! ```
 //!
 //! The null sink becomes the default output while EQ is active (and streams
-//! already on the AirPods are moved onto it); both are undone on stop. This
+//! already on the `AirPods` are moved onto it); both are undone on stop. This
 //! adds roughly 30–50 ms of latency, which is inaudible for music/video but
-//! is why the PipeWire backend is preferred whenever it's available.
+//! is why the `PipeWire` backend is preferred whenever it's available.
 //! Only `pactl`/`parec`/`pacat` are needed — no libpulse link dependency.
 
 use super::Address;
@@ -51,9 +51,9 @@ fn short_rows(out: &str) -> impl Iterator<Item = Vec<&str>> {
 }
 
 /// Bluetooth sinks are named e.g. `bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink`
-/// (PulseAudio) or `bluez_output.AA_BB_CC_DD_EE_FF.1` (pipewire-pulse).
+/// (`PulseAudio`) or `bluez_output.AA_BB_CC_DD_EE_FF.1` (pipewire-pulse).
 pub fn match_bluez_sink(list_short_sinks: &str, address: &Address) -> Option<(String, String)> {
-    let mac = address.to_string().replace(':', "_").to_ascii_uppercase();
+    let mac = address.clone().replace(':', "_").to_ascii_uppercase();
     short_rows(list_short_sinks).find_map(|c| {
         let name = c[1];
         let upper = name.to_ascii_uppercase();
@@ -174,7 +174,7 @@ async fn load_null_sink(description: &str) -> anyhow::Result<String> {
     Ok(out.trim().to_string())
 }
 
-/// Pump audio from the null sink's monitor through the EQ into the AirPods
+/// Pump audio from the null sink's monitor through the EQ into the `AirPods`
 /// until one side exits.
 async fn pump(preset: &EqPreset, bluez_sink: &str) -> anyhow::Result<()> {
     let fmt = [
@@ -226,7 +226,7 @@ async fn pump(preset: &EqPreset, bluez_sink: &str) -> anyhow::Result<()> {
         .stdin
         .take()
         .ok_or_else(|| anyhow::anyhow!("pacat has no stdin"))?;
-    let mut processor = Processor::new(preset, RATE as f64, CHANNELS);
+    let mut processor = Processor::new(preset, f64::from(RATE), CHANNELS);
 
     let mut bytes = vec![0u8; 1024 * FRAME_BYTES];
     let mut filled = 0;
@@ -261,7 +261,7 @@ async fn pump(preset: &EqPreset, bluez_sink: &str) -> anyhow::Result<()> {
     }
 }
 
-/// Resolves once the AirPods A2DP sink is gone or has been replaced.
+/// Resolves once the `AirPods` A2DP sink is gone or has been replaced.
 async fn sink_gone(address: &Address, sink: &str) {
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
@@ -286,12 +286,11 @@ pub async fn supervise(
     let mut backoff = Duration::from_secs(1);
     loop {
         let (bluez_idx, bluez_sink) = loop {
-            match find_bluez_sink(&address).await {
-                Some(found) => break found,
-                None => {
-                    status.waiting();
-                    tokio::time::sleep(Duration::from_secs(2)).await;
-                }
+            if let Some(found) = find_bluez_sink(&address).await {
+                break found;
+            } else {
+                status.waiting();
+                tokio::time::sleep(Duration::from_secs(2)).await;
             }
         };
 
@@ -336,12 +335,12 @@ pub async fn supervise(
                     warn!("PulseAudio EQ pipeline stopped: {msg}; restarting in {}s", backoff.as_secs());
                     status.error(format!("EQ audio pipeline stopped: {msg}"));
                     tokio::select! {
-                        _ = tokio::time::sleep(backoff) => {}
-                        _ = sink_gone(&address, &bluez_sink) => break,
+                        () = tokio::time::sleep(backoff) => {}
+                        () = sink_gone(&address, &bluez_sink) => break,
                     }
                     backoff = (backoff * 2).min(MAX_BACKOFF);
                 }
-                _ = sink_gone(&address, &bluez_sink) => break,
+                () = sink_gone(&address, &bluez_sink) => break,
             }
         }
 

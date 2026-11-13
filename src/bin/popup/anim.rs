@@ -252,7 +252,7 @@ pub fn ease_in_cubic(t: f32) -> f32 {
     t.clamp(0.0, 1.0).powi(3)
 }
 
-/// Step response of a damped oscillator, as SwiftUI's
+/// Step response of a damped oscillator, as `SwiftUI`'s
 /// `.spring(response:dampingFraction:)`: 0 at t = 0, settling at 1.
 pub fn spring(t_s: f32, zeta: f32, response_s: f32) -> f32 {
     if t_s <= 0.0 {

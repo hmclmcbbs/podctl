@@ -2,11 +2,16 @@
 //! levels.
 
 use podctl::model::Mode;
-use tiny_skia::*;
+use tiny_skia::{
+    Color, IntRect, LineCap, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Rect, Transform,
+};
 
 use crate::anim::{Gauge, swap_digits, swap_text};
 use crate::art::{Art, draw_case, draw_max, draw_pair};
-use crate::paint::*;
+use crate::paint::{
+    Pal, arc, dark, fill, hex, light, lin, oval, rrect, set_scale, soft_shadow, stroke, text,
+    text_w,
+};
 
 /// Logical size of the card, and the shadow margin drawn around it.
 pub const CARD_W: f32 = 360.0;
@@ -74,7 +79,7 @@ impl Snapshot {
         if self.blank() {
             return podctl::zh::CONNECTING;
         }
-        self.mode.map(mode_label).unwrap_or(podctl::zh::CONNECTED)
+        self.mode.map_or(podctl::zh::CONNECTED, mode_label)
     }
 
     pub fn sample() -> Self {
@@ -84,8 +89,8 @@ impl Snapshot {
     /// The states the reference images were drawn with.
     #[rustfmt::skip]
     pub fn sample_for(art: Art) -> Self {
-        use Art::*;
-        use Mode::*;
+        use Art::{Gen1, Gen2, Gen3, Gen4, Gen4Anc, Gen5, Gen5W, Pro1, Pro2L, Pro2C, Pro3, MaxL, MaxC, Max2};
+        use Mode::{NoiseCancellation, Adaptive, Transparency};
         let pod = |l, c| Pod { level: Some(l), charging: c };
         let none = Pod::default();
         let (name, mode, left, right, case) = match art {
@@ -497,7 +502,7 @@ fn readout(
     let pct_px = 13.0;
     let pct_w = text_w(&pct, pct_px, 0.0);
     let lab_px = 11.0;
-    let lab_w = label.map(|l| text_w(l, lab_px, 0.0) + 5.0).unwrap_or(0.0);
+    let lab_w = label.map_or(0.0, |l| text_w(l, lab_px, 0.0) + 5.0);
     // The row keeps the bolt's room from the start, so only the bolt
     // itself changes as it comes in.
     let bolt_w = if p.charging { 9.0 } else { 0.0 };
@@ -515,7 +520,7 @@ fn readout(
     }
     if let Some(l) = p.level {
         let a0 = -std::f32::consts::FRAC_PI_2;
-        let f = l as f32 / 100.0 * g.fill;
+        let f = f32::from(l) / 100.0 * g.fill;
         if f > 0.005
             && let Some(a) = arc(rc.0, rc.1, rr, a0, a0 + f * std::f32::consts::TAU)
         {

@@ -186,7 +186,7 @@ pub fn run(no_redact: bool) -> String {
             let _ = writeln!(out, "  (no paired AirPods detected)");
         }
     }
-    let total = bluez::paired_airpods().map(|v| v.len()).unwrap_or(0);
+    let total = bluez::paired_airpods().map_or(0, |v| v.len());
     let _ = writeln!(out, "  paired count  {total}");
 
     section(&mut out, "audio");
@@ -392,7 +392,7 @@ fn redact_text(line: &str, literals: &[String], no_redact: bool) -> String {
     s
 }
 
-/// `AA:BB:CC:DD:EE:FF` and the `_` spelling PipeWire uses, anywhere in a
+/// `AA:BB:CC:DD:EE:FF` and the `_` spelling `PipeWire` uses, anywhere in a
 /// line. The OUI stays: it only says "Apple".
 fn mask_macs(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
@@ -470,7 +470,7 @@ fn section(out: &mut String, name: &str) {
     let _ = writeln!(out, "[{name}]");
 }
 
-/// The sink, card and audio state of the paired AirPods; another
+/// The sink, card and audio state of the paired `AirPods`; another
 /// Bluetooth device's would say nothing about them.
 fn airpods_sink() -> Option<audio::SinkInfo> {
     audio::sink_for(&bluez::primary_airpods_address()?)
@@ -528,8 +528,7 @@ fn uname_release() -> String {
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| "?".into())
+        .map_or_else(|| "?".into(), |s| s.trim().to_string())
 }
 
 fn bluez_daemon_status() -> String {
@@ -562,8 +561,7 @@ fn unit_state(unit: &str) -> String {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
+            .is_ok_and(|s| s.success());
         if !installed {
             return "not installed".into();
         }

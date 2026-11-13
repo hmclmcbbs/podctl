@@ -1,6 +1,6 @@
 //! AES-128 on a single block, as specified in FIPS-197.
 //!
-//! Used for the Bluetooth `ah` hash that resolves an AirPods random
+//! Used for the Bluetooth `ah` hash that resolves an `AirPods` random
 //! address, and for the encrypted tail of the proximity advertisement.
 //! Both are 16-byte one-shot operations, so there is no mode of
 //! operation here and no attempt at constant-time execution.
@@ -10,6 +10,7 @@ const SBOX: [u8; 256] = build_sbox();
 const INV_SBOX: [u8; 256] = build_inv_sbox();
 
 /// Encrypt one 16-byte block with a 16-byte key.
+#[must_use]
 pub fn encrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     let rk = expand_key(key);
     let mut s = *block;
@@ -27,6 +28,7 @@ pub fn encrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
 }
 
 /// Decrypt one 16-byte block with a 16-byte key.
+#[must_use]
 pub fn decrypt_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     let rk = expand_key(key);
     let mut s = *block;

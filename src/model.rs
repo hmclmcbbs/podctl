@@ -15,6 +15,7 @@ pub struct Battery {
 impl Battery {
     /// True once at least one component has reported a level. Used to
     /// tell "the device says nothing yet" from "the device told us".
+    #[must_use]
     pub fn any_known(&self) -> bool {
         self.left.is_some() || self.right.is_some() || self.case.is_some()
     }
@@ -22,7 +23,7 @@ impl Battery {
 
 /// JSON spells these the way the command line takes them, so a value
 /// read out of `--json` can be passed straight back in. The old
-/// snake_case spellings are still accepted when reading.
+/// `snake_case` spellings are still accepted when reading.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Mode {
     #[serde(rename = "off")]
@@ -36,6 +37,7 @@ pub enum Mode {
 }
 
 impl Mode {
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Mode::Off => "off",
@@ -94,6 +96,7 @@ pub enum Profile {
 }
 
 impl Profile {
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Profile::HighQuality => "high",
@@ -132,6 +135,7 @@ pub enum SpatialAudio {
 }
 
 impl SpatialAudio {
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             SpatialAudio::Off => "off",
@@ -170,6 +174,7 @@ pub enum MicSelection {
 }
 
 impl MicSelection {
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             MicSelection::Auto => "auto",
@@ -202,6 +207,7 @@ pub enum PressAction {
 }
 
 impl PressAction {
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             PressAction::ModeCycle => "mode-cycle",
@@ -234,6 +240,7 @@ pub enum EarStatus {
 }
 
 impl EarStatus {
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             EarStatus::Unknown => "—",
@@ -259,11 +266,13 @@ pub struct InEar {
 }
 
 impl InEar {
+    #[must_use]
     pub fn any_in_ear(&self) -> bool {
         self.primary == EarStatus::InEar || self.secondary == EarStatus::InEar
     }
+    #[must_use]
     pub fn count_in_ear(&self) -> u8 {
-        (self.primary == EarStatus::InEar) as u8 + (self.secondary == EarStatus::InEar) as u8
+        u8::from(self.primary == EarStatus::InEar) + u8::from(self.secondary == EarStatus::InEar)
     }
 }
 
@@ -351,7 +360,7 @@ pub struct DeviceState {
     pub info: DeviceInfo,
     pub battery: Battery,
     /// Whether the AAP/L2CAP channel is open. `connected` only reflects
-    /// BlueZ; the two come apart exactly when battery data goes missing,
+    /// `BlueZ`; the two come apart exactly when battery data goes missing,
     /// so the distinction is worth showing.
     #[serde(default)]
     pub aap_linked: bool,
@@ -381,7 +390,7 @@ pub struct DeviceState {
     /// off | idle | starting | streaming | error | unavailable
     #[serde(default)]
     pub mic_status: String,
-    /// Whether the "AirPods Microphone" source is enabled in the config.
+    /// Whether the "`AirPods` Microphone" source is enabled in the config.
     #[serde(default)]
     pub mic_source_enabled: bool,
     #[serde(default)]
@@ -404,6 +413,7 @@ pub struct DeviceState {
 /// can move the cursor, clear the line or repaint what is already
 /// printed, and bidi overrides can make a name read as something else
 /// entirely, so neither survives the trip.
+#[must_use]
 pub fn sanitize_display_name(raw: &str) -> String {
     const MAX_CHARS: usize = 64;
     raw.chars()

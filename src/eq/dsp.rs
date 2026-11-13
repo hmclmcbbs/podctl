@@ -1,6 +1,6 @@
-//! Biquad filters (RBJ Audio EQ Cookbook), used by the PulseAudio backend to
+//! Biquad filters (RBJ Audio EQ Cookbook), used by the `PulseAudio` backend to
 //! process audio in-process and by tests to check what a preset actually does.
-//! The PipeWire backend uses PipeWire's own builtin biquads, which implement
+//! The `PipeWire` backend uses `PipeWire`'s own builtin biquads, which implement
 //! the same cookbook formulas.
 
 use super::preset::{EqBand, EqPreset, FilterType};
@@ -24,6 +24,7 @@ impl Coeffs {
         a2: 0.0,
     };
 
+    #[must_use]
     pub fn for_band(band: &EqBand, sample_rate: f64) -> Self {
         let nyquist = sample_rate / 2.0;
         // Filters at/above Nyquist are degenerate; treat as a pass-through.
@@ -70,9 +71,9 @@ impl Coeffs {
                 1.0 - alpha,
             ),
             FilterType::Highpass => (
-                (1.0 + cos) / 2.0,
+                f64::midpoint(1.0, cos),
                 -(1.0 + cos),
-                (1.0 + cos) / 2.0,
+                f64::midpoint(1.0, cos),
                 1.0 + alpha,
                 -2.0 * cos,
                 1.0 - alpha,
@@ -89,6 +90,7 @@ impl Coeffs {
     }
 
     /// |H(e^jw)| in dB at `freq`.
+    #[must_use]
     pub fn magnitude_db(&self, freq: f64, sample_rate: f64) -> f64 {
         let w = 2.0 * PI * freq / sample_rate;
         let (s1, c1) = w.sin_cos();
@@ -104,6 +106,7 @@ impl Coeffs {
 }
 
 /// Total response of a preset (preamp + all bands) in dB at `freq`.
+#[must_use]
 pub fn response_db(preset: &EqPreset, freq: f64, sample_rate: f64) -> f64 {
     preset.preamp
         + preset
@@ -117,7 +120,7 @@ pub fn response_db(preset: &EqPreset, freq: f64, sample_rate: f64) -> f64 {
 /// clip at full-scale input.
 pub fn peak_gain_db(preset: &EqPreset, sample_rate: f64) -> f64 {
     (0..=240)
-        .map(|i| 20.0 * 1000f64.powf(i as f64 / 240.0))
+        .map(|i| 20.0 * 1000f64.powf(f64::from(i) / 240.0))
         .map(|f| response_db(preset, f, sample_rate))
         .fold(f64::NEG_INFINITY, f64::max)
 }
@@ -139,6 +142,7 @@ pub struct Processor {
 }
 
 impl Processor {
+    #[must_use]
     pub fn new(preset: &EqPreset, sample_rate: f64, channels: usize) -> Self {
         let coeffs: Vec<Coeffs> = preset
             .bands
@@ -158,7 +162,7 @@ impl Processor {
     pub fn process(&mut self, samples: &mut [f32]) {
         for frame in samples.chunks_exact_mut(self.channels) {
             for (ch, sample) in frame.iter_mut().enumerate() {
-                let input = *sample as f64;
+                let input = f64::from(*sample);
                 if !input.is_finite() {
                     // One NaN would poison the filter state forever.
                     self.state[ch]

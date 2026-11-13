@@ -1,6 +1,6 @@
 //! Daemon core. Owns the live `DeviceState`, the IPC server, and the
 //! BT-link task. Most of the per-request dispatch happens here; the
-//! actual BlueZ + L2CAP + PipeWire calls live in the sibling modules.
+//! actual `BlueZ` + L2CAP + `PipeWire` calls live in the sibling modules.
 
 pub mod aap;
 pub mod dbus;
@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{RwLock, broadcast};
-use tracing::debug;
+use tracing::{debug, info, warn};
 
 use podctl::{
     Capabilities, ConvAwareness, DeviceState, Event, Mode, PressSide, Request, Response,
@@ -59,9 +59,9 @@ pub struct Daemon {
     popup_listeners: AtomicUsize,
     media: media::Media,
     /// Rung by the AAP thread when it exits, so the link task looks at
-    /// BlueZ right away instead of at its next poll.
+    /// `BlueZ` right away instead of at its next poll.
     link_wake: tokio::sync::Notify,
-    /// Bumped when the AirPods turn up without connecting, which no event
+    /// Bumped when the `AirPods` turn up without connecting, which no event
     /// says: watchers then get the whole state again.
     resync: tokio::sync::watch::Sender<u64>,
     /// Live EQ state (preset/status/backend), written by the EQ task.
@@ -79,6 +79,10 @@ pub struct Daemon {
     mic_state: std::sync::Arc<std::sync::RwLock<MicStatus>>,
     /// Last battery sample written to the history log.
     battery_log: std::sync::Mutex<Option<Instant>>,
+    /// Set once we have put the routing back after WirePlumber fell back to
+    /// the local speakers, so we re-assert once instead of fighting a user
+    /// who deliberately picked another output.
+    default_lost: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Clone, Default)]
@@ -117,6 +121,7 @@ impl Daemon {
             auto_connect: std::sync::Mutex::new(AutoConnectState::default()),
             mic_state: std::sync::Arc::new(std::sync::RwLock::new(MicStatus::default())),
             battery_log: std::sync::Mutex::new(None),
+            default_lost: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -206,7 +211,7 @@ impl Daemon {
     }
 
     /// Send a raw AAP frame to the device. Returns an error if the AAP
-    /// socket isn't open (e.g. AirPods are disconnected).
+    /// socket isn't open (e.g. `AirPods` are disconnected).
     pub async fn aap_send(&self, frame: &[u8]) -> Result<(), String> {
         // The write goes out on a blocking thread, and the lock is let
         // go of first: a full send window — buds out of range, the link
@@ -228,7 +233,7 @@ impl Daemon {
         }
     }
 
-    /// Ask the AirPods to re-send their whole state dump.
+    /// Ask the `AirPods` to re-send their whole state dump.
     ///
     /// The device pushes battery and settings on change plus exactly once
     /// after a subscribe. Miss that one dump — a frame lost while the
@@ -290,7 +295,7 @@ impl Daemon {
     /// Send an AAP `09 00 [id] [val] 00 00 00` setting-write frame.
     /// Send a `0x09` setting frame, then reflect it in cached state
     /// optimistically (the device only re-reports these in the post-
-    /// subscribe dump, not on change — same class as the set_conv bug).
+    /// subscribe dump, not on change — same class as the `set_conv` bug).
     async fn aap_setting(
         &self,
         id: u8,
@@ -363,7 +368,7 @@ impl Daemon {
         let eq = self
             .eq_status
             .read()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
         s.eq_preset = eq.preset;
         s.eq_status = eq.status;
@@ -372,10 +377,11 @@ impl Daemon {
         let mic = self
             .mic_state
             .read()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
         s.mic_status = mic.status;
         s.mic_error = mic.error;
+        self.reassert_chain_default(&s).await;
         let cfg = podctl::config::load();
         s.mic_source_enabled = cfg.mic_source;
         s.crossfeed = cfg.crossfeed;
@@ -403,7 +409,7 @@ impl Daemon {
         *self.eq.lock().await = Some(mgr);
     }
 
-    /// Tell the EQ whether the AirPods' audio link is up (Some) or gone.
+    /// Tell the EQ whether the `AirPods`' audio link is up (Some) or gone.
     pub async fn eq_set_device(&self, address: Option<String>) {
         if let Some(mgr) = self.eq.lock().await.as_mut() {
             mgr.set_device(address).await;
@@ -444,12 +450,63 @@ impl Daemon {
         Response::ok_done()
     }
 
+    /// Keep the surround chain running while it is configured on: it used to
+    /// be a one-shot toggle that stayed off after a reboot or a crash.
+    pub async fn surround_keeper(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            if !podctl::config::load().surround || podctl::surround::is_running() {
+                continue;
+            }
+            if !self.snapshot().await.connected {
+                continue;
+            }
+            match tokio::task::spawn_blocking(podctl::surround::enable).await {
+                Ok(Ok(msg)) => info!("{msg}"),
+                Ok(Err(e)) => debug!("surround keeper: {e}"),
+                Err(e) => debug!("surround keeper task: {e}"),
+            }
+        }
+    }
+
+    /// Put the chain back as the default sink when a transient (a dropped AAP
+    /// session, a profile renegotiation) made WirePlumber fall back to the
+    /// local speakers — otherwise the user's audio silently plays there.
+    /// Only done once per fallback, so picking another output by hand wins.
+    async fn reassert_chain_default(&self, s: &podctl::DeviceState) {
+        use std::sync::atomic::Ordering;
+        if !s.connected {
+            self.default_lost.store(false, Ordering::Relaxed);
+            return;
+        }
+        let Some(chain) = podctl::audio::chain_sink_name() else {
+            return;
+        };
+        let Ok(default) = podctl::audio::default_sink_name() else {
+            return;
+        };
+        if default == chain || podctl::audio::is_chain_sink(&default) {
+            self.default_lost.store(false, Ordering::Relaxed);
+            return;
+        }
+        if default.starts_with("bluez_output") || self.default_lost.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        warn!(default = %default, chain = %chain, "routing fell back to a local sink — restoring the chain");
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Some(sink) = podctl::audio::sink_by_name(&chain) {
+                let _ = podctl::audio::set_default(&sink);
+            }
+        })
+        .await;
+    }
+
     /// Current EQ info for the CLI.
     pub async fn eq_info(&self) -> podctl::EqInfo {
         let st = self
             .eq_status
             .read()
-            .unwrap_or_else(|p| p.into_inner())
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
         podctl::EqInfo {
             preset: st.preset,
@@ -471,7 +528,7 @@ impl Daemon {
         }
     }
 
-    /// Import an AutoEQ / Equalizer APO file and optionally apply it.
+    /// Import an `AutoEQ` / Equalizer APO file and optionally apply it.
     pub async fn eq_import(
         &self,
         path: &str,
@@ -572,7 +629,7 @@ impl Daemon {
         let _ = self.events.send(ev);
     }
 
-    /// Run the BT-link loop: poll BlueZ + PipeWire and supervise the AAP channel.
+    /// Run the BT-link loop: poll `BlueZ` + `PipeWire` and supervise the AAP channel.
     pub async fn link_loop(self: Arc<Self>) {
         link::run(self).await;
     }
@@ -587,8 +644,7 @@ impl Daemon {
     fn touch(state: &mut DeviceState) {
         state.updated_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_secs() as i64);
     }
 
     /// Top-level request handler. Returns a Response for short-lived
@@ -906,7 +962,7 @@ impl Daemon {
 const NO_ADDRESS: &str = "no AirPods address known — none paired, or not seen yet";
 
 /// An audio error, with the kind read off its message: `pactl` missing
-/// or failing is not the same as AirPods that are not connected.
+/// or failing is not the same as `AirPods` that are not connected.
 fn audio_err(message: String) -> Response {
     Response::err_code(podctl::audio::error_code_for(&message), message)
 }

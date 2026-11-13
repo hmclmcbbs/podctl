@@ -2,7 +2,7 @@
 //!
 //! A thin front for the same request/response protocol the CLI uses, so a
 //! shell script, a bar module or any other app can read the state and drive
-//! the AirPods without depending on the CLI's JSON shape over a socket.
+//! the `AirPods` without depending on the CLI's JSON shape over a socket.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ pub struct Control {
 impl Control {
     /// The daemon version.
     #[zbus(property)]
-    fn version(&self) -> &str {
+    fn version(&self) -> &'static str {
         env!("CARGO_PKG_VERSION")
     }
 
