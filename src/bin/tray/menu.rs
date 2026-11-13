@@ -1174,7 +1174,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_change_in_what_shows_bumps_the_revision() {
+    fn every_change_the_menu_shows_bumps_the_revision() {
         let m = Menu::new(
             Arc::new(tokio::sync::RwLock::new(TrayState::default())),
             Arc::new(Notify::new()),
@@ -1191,10 +1191,12 @@ mod tests {
             c.updated.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
             [BAT_LEFT]
         );
-        assert_eq!(c.revision, None);
+        // A property change also reloads the menu: hosts that key on
+        // LayoutUpdated alone (the inir bar) otherwise keep the old tick.
+        assert_eq!(c.revision, Some(2));
 
         s.forget_link();
-        assert_eq!(m.changes(&s).revision, Some(2));
+        assert_eq!(m.changes(&s).revision, Some(3));
     }
 
     #[test]

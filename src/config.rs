@@ -59,6 +59,12 @@ pub struct Config {
     pub mic_gain: u8,
     /// Denoise the microphone with `RNNoise`.
     pub mic_denoise: bool,
+    /// Normalise the EQ's preamp so a preset sounds as loud as no EQ at all.
+    pub eq_auto_gain: bool,
+    /// Cap that normalisation at the preset's headroom, so it cannot clip at
+    /// full scale — off by default, because it makes boosting presets quieter
+    /// than the same music with the EQ off.
+    pub eq_clip_guard: bool,
     /// Keep the 7.1 virtual surround chain running while the buds are up.
     pub surround: bool,
     /// Hearing-protection cap on the sink volume (0 = off, 1..100 = max %).
@@ -85,6 +91,8 @@ impl Default for Config {
             mic_source: true,
             mic_gain: 100,
             mic_denoise: false,
+            eq_auto_gain: true,
+            eq_clip_guard: false,
             surround: false,
             volume_limit: 0,
             crossfeed: false,
@@ -277,6 +285,16 @@ fn apply_text(cfg: &mut Config, text: &str) {
                     cfg.mic_source = on;
                 }
             }
+            "eq_clip_guard" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.eq_clip_guard = on;
+                }
+            }
+            "eq_auto_gain" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.eq_auto_gain = on;
+                }
+            }
             "surround" => {
                 if let Some(on) = parse_bool(v) {
                     cfg.surround = on;
@@ -344,6 +362,14 @@ pub fn set_eq_backend(choice: EqBackendChoice) -> std::io::Result<()> {
 
 pub fn set_mic_gain(gain: u8) -> std::io::Result<()> {
     set("mic_gain", &gain.min(200).to_string())
+}
+
+pub fn set_eq_clip_guard(on: bool) -> std::io::Result<()> {
+    set("eq_clip_guard", &on.to_string())
+}
+
+pub fn set_eq_auto_gain(on: bool) -> std::io::Result<()> {
+    set("eq_auto_gain", &on.to_string())
 }
 
 pub fn set_surround(on: bool) -> std::io::Result<()> {

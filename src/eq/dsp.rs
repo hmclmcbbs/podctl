@@ -116,6 +116,65 @@ pub fn response_db(preset: &EqPreset, freq: f64, sample_rate: f64) -> f64 {
             .sum::<f64>()
 }
 
+/// Peak gain of the bands alone (no preamp) — the headroom a preset needs.
+#[must_use]
+pub fn peak_bands_db(preset: &EqPreset, sample_rate: f64) -> f64 {
+    (0..=240)
+        .map(|i| 20.0 * 1000f64.powf(f64::from(i) / 240.0))
+        .map(|f| response_db(preset, f, sample_rate) - preset.preamp)
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// How loud the bands alone make things, relative to no EQ at all, weighted the
+/// way loudness metering hears it (K-weighting: a 38 Hz high-pass skirt and a
+/// +4 dB shelf above 1.5 kHz). Averaged in the power domain, because that is
+/// what the ear sums.
+#[must_use]
+pub fn loudness_gain_db(preset: &EqPreset, sample_rate: f64) -> f64 {
+    const POINTS: u32 = 240;
+    let mut weighted = 0.0;
+    let mut base = 0.0;
+    for i in 0..=POINTS {
+        let f = 20.0 * 1000f64.powf(f64::from(i) / f64::from(POINTS));
+        let w = k_weight_power(f);
+        let bands = response_db(preset, f, sample_rate) - preset.preamp;
+        weighted += w * 10f64.powf(bands / 10.0);
+        base += w;
+    }
+    10.0 * (weighted / base).log10()
+}
+
+/// K-weighting as a power multiplier at `freq`.
+fn k_weight_power(freq: f64) -> f64 {
+    // 2nd-order high-pass at 38 Hz.
+    let x = freq / 38.0;
+    let den = ((1.0 - x * x).powi(2) + 2.0 * x * x).sqrt();
+    let hp = x * x / den.max(f64::MIN_POSITIVE);
+    // +4 dB shelf above 1.5 kHz.
+    let shelf_db = 4.0 * freq * freq / (freq * freq + 1500.0 * 1500.0);
+    hp * hp * 10f64.powf(shelf_db / 10.0)
+}
+
+/// Preamp that leaves the loudness where it was with the EQ off, but never
+/// above what the preset's own peaks allow — one of the two has to give, and
+/// clipping is the worse outcome.
+#[must_use]
+pub fn auto_preamp_db(preset: &EqPreset, sample_rate: f64) -> f64 {
+    auto_preamp_with_guard(preset, sample_rate, false)
+}
+
+/// As `auto_preamp_db`, but `guard` caps it at the preset's own headroom so a
+/// full-scale input cannot clip (at the cost of being quieter than no EQ).
+#[must_use]
+pub fn auto_preamp_with_guard(preset: &EqPreset, sample_rate: f64, guard: bool) -> f64 {
+    let for_loudness = -loudness_gain_db(preset, sample_rate);
+    if !guard {
+        return for_loudness.clamp(-24.0, 24.0);
+    }
+    let for_headroom = -peak_bands_db(preset, sample_rate);
+    for_loudness.min(for_headroom).clamp(-24.0, 24.0)
+}
+
 /// Peak gain of the preset over the audible range — anything above 0 dB can
 /// clip at full-scale input.
 pub fn peak_gain_db(preset: &EqPreset, sample_rate: f64) -> f64 {

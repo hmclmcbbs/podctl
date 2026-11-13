@@ -112,6 +112,20 @@ pub fn generate_config(
     sink_node: &str,
     out_node: &str,
 ) -> String {
+    // Gain staging: the stored preamp only avoids clipping, which makes an EQ
+    // that boosts anything noticeably quieter than no EQ at all. Normalise it
+    // to the loudness of the flat signal instead, still capped by the headroom
+    // the preset's own peaks need.
+    let cfg = crate::config::load();
+    let normalised = super::dsp::auto_preamp_with_guard(preset, 48_000.0, cfg.eq_clip_guard);
+    let preset = if cfg.eq_auto_gain && normalised.is_finite() {
+        &EqPreset {
+            preamp: normalised,
+            ..preset.clone()
+        }
+    } else {
+        preset
+    };
     let description = spa_str(&format!("AirPods EQ ({})", preset.name));
     let (capture_extra, playback_extra) = match routing {
         Routing::Smart { address } => (
@@ -717,15 +731,12 @@ pub async fn supervise(
                 move_sink_inputs(prev, &sink_name).await;
             }
             restore.lock().await.redirect_default(&sink_name).await;
-            // The filter-chain sink accepts only the first volume it is
-            // given and starts at 100%, which would make every preset
-            // switch jump to full loudness. Start it at the level the buds
-            // are already at instead.
+            // Unity gain on the chain sink: the buds' own sink carries the
+            // user's volume, and putting the same level here as well applied
+            // it twice — everything played through the chain came out 20 dB
+            // quieter than the same signal with the EQ off.
             if let Some(chain) = crate::audio::sink_by_name(&sink_name) {
-                let level = crate::audio::sink_for(&address)
-                    .and_then(|buds| crate::audio::volume_percent(&buds.name))
-                    .unwrap_or(100);
-                let _ = crate::audio::set_volume(&chain, level);
+                let _ = crate::audio::set_volume(&chain, 100);
             }
         }
 

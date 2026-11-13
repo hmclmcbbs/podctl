@@ -443,6 +443,14 @@ fn spawn_chain(sofa: &str, target: &str) -> Result<i32, String> {
 /// its own sink is a feedback loop, and moving `airpods_eq_output` breaks the
 /// EQ chain.
 fn route_into_sink() {
+    // Unity gain: the buds' sink carries the volume, and a second level here
+    // would attenuate the signal twice.
+    let _ = Command::new("pactl")
+        .args(["set-sink-volume", SINK_NAME, "100%"])
+        .status();
+    let _ = Command::new("pactl")
+        .args(["set-sink-mute", SINK_NAME, "0"])
+        .status();
     let _ = Command::new("pactl")
         .args(["set-default-sink", SINK_NAME])
         .status();

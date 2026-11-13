@@ -151,9 +151,11 @@ pub fn chain_sink_name() -> Option<String> {
     chain_sink("").map(|s| s.name)
 }
 
-/// Set the volume on the buds' sink *and* on the EQ chain sink, because
-/// either can be the one the user is hearing through. A suspended sink drops
-/// the change, so this is best-effort per sink.
+/// Set the volume where it belongs: on the buds' sink. The EQ chain sits in
+/// front of it, so putting the same level on the chain sink as well applied
+/// the attenuation twice and made every EQ preset far quieter than the same
+/// music with the EQ off. A suspended sink drops the change, so this is
+/// best-effort.
 pub fn set_volume_pair(addr: &str, percent: u8) -> anyhow::Result<()> {
     let (buds, chain) = both_sinks(addr);
     let mut first = None;
@@ -161,10 +163,7 @@ pub fn set_volume_pair(addr: &str, percent: u8) -> anyhow::Result<()> {
         first = Some(set_volume(&sink, percent));
     }
     if let Some(chain) = chain {
-        // The filter-chain sink takes the first volume it is given and
-        // ignores later ones, so keep it at the requested level: never park
-        // it at 100% or switching presets would jump the loudness.
-        let _ = set_volume(&chain, percent);
+        let _ = set_volume(&chain, 100);
     }
     first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))
 }
@@ -180,7 +179,7 @@ fn both_sinks(addr: &str) -> (Option<SinkInfo>, Option<SinkInfo>) {
     (buds, chain)
 }
 
-/// Mute both sinks; see `set_volume_pair`.
+/// Mute the buds only; the chain stays open (see `set_volume_pair`).
 pub fn set_mute_pair(addr: &str, muted: bool) -> anyhow::Result<()> {
     let (buds, chain) = both_sinks(addr);
     let mut first = None;
@@ -188,7 +187,7 @@ pub fn set_mute_pair(addr: &str, muted: bool) -> anyhow::Result<()> {
         first = Some(set_muted(&sink, muted));
     }
     if let Some(chain) = chain {
-        let _ = set_muted(&chain, muted);
+        let _ = set_muted(&chain, false);
     }
     first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))
 }
