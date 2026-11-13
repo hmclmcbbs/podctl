@@ -1,5 +1,5 @@
-name = "AirPods 2 · Rtings"
-description = "AutoEq parametric EQ from the Rtings measurement (FluidEQ / AutoEq dataset)"
+name = "AirPods（第 2 代）· Rtings 测量"
+description = "AutoEq 参数均衡曲线，基于 Rtings 的实测频响（FluidEQ / AutoEq 数据集）"
 preamp = -6.4
 
 [[bands]]

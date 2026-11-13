@@ -1,5 +1,5 @@
-name = "AirPods Pro · crinacle"
-description = "AutoEq parametric EQ from the crinacle measurement (FluidEQ / AutoEq dataset)"
+name = "AirPods Pro · crinacle 测量"
+description = "AutoEq 参数均衡曲线，基于 crinacle 的实测频响（FluidEQ / AutoEq 数据集）"
 preamp = -6.0
 
 [[bands]]

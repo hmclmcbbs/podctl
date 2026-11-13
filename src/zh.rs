@@ -123,6 +123,20 @@ pub fn preset(id: &str) -> &str {
         "treble-air" => "空气感与细节",
         "vocal-clarity" => "人声清晰",
         "vocal-forward" => "人声突出",
+        // 下载的 AutoEq 曲线（FluidEQ 数据集）
+        "ap2-rtings" => "AirPods（第 2 代）· Rtings",
+        "ap3-rtings" => "AirPods（第 3 代）· Rtings",
+        "apmax-rtings" => "AirPods Max · Rtings",
+        "apmax-rtings-2" => "AirPods Max · Rtings（另一目标）",
+        "apmax-crinacle" => "AirPods Max · crinacle",
+        "apmax-oratory1990" => "AirPods Max · oratory1990",
+        "apmax-oratory1990-pleather" => "AirPods Max · oratory1990（皮耳罩）",
+        "appro2-rtings" => "AirPods Pro（第 2 代）· Rtings",
+        "appro-crinacle" => "AirPods Pro · crinacle",
+        "appro-hypethesonics" => "AirPods Pro · HypetheSonics",
+        "appro-rtings" => "AirPods Pro · Rtings",
+        "appro-superreview" => "AirPods Pro · Super Review",
+
         _ => id,
     }
 }

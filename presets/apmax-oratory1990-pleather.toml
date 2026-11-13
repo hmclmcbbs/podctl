@@ -1,5 +1,5 @@
-name = "AirPods Max · oratory1990 (3rd party pleather earpads)"
-description = "AutoEq parametric EQ from the oratory1990 (3rd party pleather earpads) measurement (FluidEQ / AutoEq dataset)"
+name = "AirPods Max · oratory1990（第三方皮耳罩）"
+description = "AutoEq 参数均衡曲线，基于 oratory1990（第三方皮耳罩） 的实测频响（FluidEQ / AutoEq 数据集）"
 preamp = -5.7
 
 [[bands]]

@@ -1,5 +1,5 @@
-name = "AirPods Pro · Super Review"
-description = "AutoEq parametric EQ from the Super Review measurement (FluidEQ / AutoEq dataset)"
+name = "AirPods Pro · Super Review 测量"
+description = "AutoEq 参数均衡曲线，基于 Super Review 的实测频响（FluidEQ / AutoEq 数据集）"
 preamp = -3.2
 
 [[bands]]
