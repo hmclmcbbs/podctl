@@ -327,6 +327,21 @@ impl EqManager {
     /// the surround chain feeding a sink that is about to be retired. Point it
     /// at the new one, otherwise virtual surround dies with the old chain.
     async fn resync_surround(&self) {
+        // A chain that was off has no sink yet, and a replacement announces
+        // its own asynchronously: wait for it, otherwise the surround chain
+        // would be pointed at the buds and stay there.
+        let wants_chain = self
+            .preset
+            .as_ref()
+            .is_some_and(|p| !(p.is_flat() && self.effects.is_empty()));
+        if wants_chain {
+            for _ in 0..30 {
+                if crate::audio::chain_sink_name().is_some() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+        }
         match tokio::task::spawn_blocking(crate::surround::retarget).await {
             Ok(Ok(Some(target))) => {
                 info!("virtual surround re-pointed at {target}");
