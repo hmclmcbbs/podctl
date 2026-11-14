@@ -734,9 +734,23 @@ pub async fn supervise(
             // Unity gain on the chain sink: the buds' own sink carries the
             // user's volume, and putting the same level here as well applied
             // it twice — everything played through the chain came out 20 dB
-            // quieter than the same signal with the EQ off.
-            if let Some(chain) = crate::audio::sink_by_name(&sink_name) {
-                let _ = crate::audio::set_volume(&chain, 100);
+            // quieter than the same signal with the EQ off. A new chain sink
+            // starts at 100 %, so the buds just need the saved level back.
+            if crate::audio::sink_by_name(&sink_name).is_some() {
+                let level = crate::config::load().volume;
+                crate::audio::mark_chain_rebuilt();
+                if level > 0 {
+                    // The fresh sink may inherit a volume of its own, and that
+                    // lands a moment after it appears: settle, then make the
+                    // heard level match what was saved.
+                    let a = address.clone();
+                    tokio::task::spawn_blocking(move || {
+                        std::thread::sleep(Duration::from_millis(1200));
+                        crate::audio::settle_chain_volume(&a, level);
+                        std::thread::sleep(Duration::from_millis(2000));
+                        crate::audio::settle_chain_volume(&a, level);
+                    });
+                }
             }
         }
 

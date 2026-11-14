@@ -130,6 +130,16 @@ pub async fn run(daemon: Arc<Daemon>) {
                                 name: s.name.clone().unwrap_or_default(),
                                 address: addr.clone(),
                             });
+                            // A sink that just appeared starts at 100 %: put
+                            // back the level the user last chose, or the buds
+                            // come in at full blast.
+                            let level = podctl::config::load().volume;
+                            if level > 0 {
+                                let a = addr.clone();
+                                tokio::task::spawn_blocking(move || {
+                                    let _ = podctl::audio::set_volume_pair(&a, level);
+                                });
+                            }
                             podctl::stats::record_connect();
                             let _ = podctl::config::set_active_mac(Some(addr));
                         } else if prev_addr_for_event.is_some() {

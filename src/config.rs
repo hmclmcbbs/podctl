@@ -67,6 +67,10 @@ pub struct Config {
     pub eq_clip_guard: bool,
     /// Keep the 7.1 virtual surround chain running while the buds are up.
     pub surround: bool,
+    /// Last volume the user picked (0 = never set). A freshly created
+    /// Bluetooth sink starts at 100 %, so connecting the buds otherwise
+    /// switched everything to full blast.
+    pub volume: u8,
     /// Hearing-protection cap on the sink volume (0 = off, 1..100 = max %).
     pub volume_limit: u8,
     /// Crossfeed (speaker-like stereo) for the output effects.
@@ -94,6 +98,7 @@ impl Default for Config {
             eq_auto_gain: true,
             eq_clip_guard: false,
             surround: false,
+            volume: 0,
             volume_limit: 0,
             crossfeed: false,
             crossfeed_strength: 30,
@@ -300,6 +305,11 @@ fn apply_text(cfg: &mut Config, text: &str) {
                     cfg.surround = on;
                 }
             }
+            "volume" => {
+                if let Some(n) = v.trim().parse::<u8>().ok().map(|n| n.min(100)) {
+                    cfg.volume = n;
+                }
+            }
             "volume_limit" => {
                 if let Ok(n) = v.parse::<u8>() {
                     cfg.volume_limit = n.min(100);
@@ -374,6 +384,10 @@ pub fn set_eq_auto_gain(on: bool) -> std::io::Result<()> {
 
 pub fn set_surround(on: bool) -> std::io::Result<()> {
     set("surround", &on.to_string())
+}
+
+pub fn set_volume(percent: u8) -> std::io::Result<()> {
+    set("volume", &percent.min(100).to_string())
 }
 
 pub fn set_volume_limit(percent: u8) -> std::io::Result<()> {

@@ -457,9 +457,24 @@ impl Daemon {
     /// configured on, and both of them aimed at the sink that exists now.
     pub async fn audio_keeper(self: Arc<Self>) {
         loop {
-            tokio::time::sleep(Duration::from_secs(10)).await;
-            if !self.snapshot().await.connected {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            let snap = self.snapshot().await;
+            if !snap.connected {
                 continue;
+            }
+            // Volume keys on the default sink land on the chain while the EQ
+            // runs; fold that drop onto the buds and put the chain back to
+            // unity, or the level would change twice over.
+            if let Some(addr) = snap.address.clone() {
+                let a = addr.clone();
+                if let Ok(Some(pct)) =
+                    tokio::task::spawn_blocking(move || podctl::audio::fold_chain_volume(&a)).await
+                {
+                    let _ = podctl::config::set_volume(pct);
+                    let mut st = self.state.write().await;
+                    st.audio.volume_percent = Some(pct);
+                    Daemon::touch(&mut st);
+                }
             }
             // The chain bakes the buds' node name into its config and sets
             // `node.dont-fallback`, so after a reconnect renamed that node the
@@ -1013,6 +1028,7 @@ async fn audio_set_volume(d: &Daemon, percent: u8) -> Response {
         percent
     };
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        let _ = podctl::config::set_volume(percent);
         podctl::audio::set_volume_pair(&addr, percent)
     })
     .await;

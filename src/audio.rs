@@ -158,14 +158,20 @@ pub fn chain_sink_name() -> Option<String> {
 /// best-effort.
 pub fn set_volume_pair(addr: &str, percent: u8) -> anyhow::Result<()> {
     let (buds, chain) = both_sinks(addr);
-    let mut first = None;
-    if let Some(sink) = buds {
-        first = Some(set_volume(&sink, percent));
-    }
-    if let Some(chain) = chain {
-        let _ = set_volume(&chain, 100);
-    }
-    first.unwrap_or_else(|| Err(anyhow::anyhow!("no AirPods audio sink")))
+    let Some(buds) = buds else {
+        return Err(anyhow::anyhow!("no AirPods audio sink"));
+    };
+    // `percent` is what the user should hear. The chain's volume can only be
+    // lowered, so make up the difference on the buds' side instead of trying
+    // to put the chain back to unity.
+    let target = match chain {
+        Some(chain) => {
+            let chain_pct = u16::from(volume_percent(&chain.name).unwrap_or(100).max(1));
+            ((u16::from(percent) * 100) / chain_pct).min(100) as u8
+        }
+        None => percent,
+    };
+    set_volume(&buds, target)
 }
 
 /// The buds' sink and the EQ chain sink from a single `pactl` listing: the
@@ -177,6 +183,93 @@ fn both_sinks(addr: &str) -> (Option<SinkInfo>, Option<SinkInfo>) {
     let buds = pick_sink(&out, addr, None);
     let chain = parse_chain_sink(&out, None, addr);
     (buds, chain)
+}
+
+/// Volume the chain sink was last seen at, so a change made from outside
+/// podctl (the desktop's volume keys act on the default sink, which is the
+/// chain) can be told apart from our own bookkeeping.
+static LAST_CHAIN_PCT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// A fresh chain sink gets its volume assigned a moment after it appears.
+/// Until this deadline passes, a change there is `PipeWire` settling, not the
+/// user reaching for the volume keys.
+static CHAIN_SETTLING: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Call right after a chain sink was created.
+pub fn mark_chain_rebuilt() {
+    if let Ok(mut g) = CHAIN_SETTLING.lock() {
+        *g = Some(std::time::Instant::now() + std::time::Duration::from_secs(8));
+    }
+}
+
+fn chain_settling() -> bool {
+    CHAIN_SETTLING
+        .lock()
+        .ok()
+        .and_then(|g| *g)
+        .is_some_and(|deadline| std::time::Instant::now() < deadline)
+}
+
+/// Put the chain back to unity and give the buds the level the user wants.
+/// The chain carries no gain, otherwise the volume applies twice.
+pub fn settle_chain_volume(addr: &str, wanted: u8) {
+    use std::sync::atomic::Ordering;
+    let (buds, chain) = both_sinks(addr);
+    if let Some(chain) = &chain {
+        let _ = set_volume(chain, 100);
+        LAST_CHAIN_PCT.store(100, Ordering::Relaxed);
+    }
+    if let Some(buds) = &buds {
+        let _ = set_volume(buds, if wanted == 0 { 100 } else { wanted });
+    }
+}
+
+/// The desktop's volume keys act on the default sink, which is the chain while
+/// the EQ runs. Fold such a drop into the buds' volume and put the chain back
+/// to unity, so the level keeps living in one place. Returns the buds' new
+/// percentage when it moved.
+pub fn fold_chain_volume(addr: &str) -> Option<u8> {
+    use std::sync::atomic::Ordering;
+    if chain_settling() {
+        return None;
+    }
+    let (buds, chain) = both_sinks(addr);
+    let buds = buds?;
+    let chain = chain?;
+    let chain_pct = volume_percent(&chain.name)?;
+    let previous = LAST_CHAIN_PCT.swap(chain_pct, Ordering::Relaxed);
+    if chain_pct >= 99 || previous == chain_pct {
+        return None;
+    }
+    let buds_pct = volume_percent(&buds.name)?;
+    let target = (u16::from(buds_pct) * u16::from(chain_pct) / 100).clamp(1, 100) as u8;
+    let _ = set_volume(&buds, target);
+    if set_volume(&chain, 100).is_ok() && volume_percent(&chain.name).is_some_and(|p| p >= 99) {
+        Some(target)
+    } else {
+        // Could not restore the chain: undo the buds change rather than fold
+        // the same drop over and over on every tick.
+        let _ = set_volume(&buds, buds_pct);
+        None
+    }
+}
+
+/// The level actually heard: the chain sits in front of the buds, so the two
+/// volumes multiply. `PipeWire` refuses to raise a filter-chain sink's volume
+/// once it is lowered (volume keys land on it as the default sink), so the
+/// chain is never assumed to be at unity.
+#[must_use]
+pub fn effective_volume(addr: &str) -> Option<u8> {
+    let (buds, chain) = both_sinks(addr);
+    let buds = buds?;
+    let buds_pct = volume_percent(&buds.name)?;
+    Some(match chain {
+        Some(chain) => {
+            let chain_pct = volume_percent(&chain.name).unwrap_or(100);
+            (u16::from(buds_pct) * u16::from(chain_pct) / 100).clamp(1, 100) as u8
+        }
+        None => buds_pct,
+    })
 }
 
 /// Mute the buds only; the chain stays open (see `set_volume_pair`).
@@ -494,7 +587,7 @@ pub fn snapshot(addr: &str) -> AudioState {
         return AudioState::default();
     };
     let card = card_for(addr);
-    let volume_percent = parse_sink_volume_percent(&sink.name);
+    let volume_percent = effective_volume(addr);
     let muted = parse_sink_mute(&sink.name);
     let (profile, codec, available) = match &card {
         Some(c) => (
