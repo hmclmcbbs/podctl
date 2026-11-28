@@ -139,10 +139,10 @@ BlueZ trusted/auto-connect flag.
 .BI "follow-audio, follow " "on|off"
 Hand the buds to whoever is playing. An iPhone cannot take them from a PC
 that holds the link \- Apple only switches between its own devices \- so the
-PC has to yield: after 8 seconds with no audio at all it disconnects (a paused
-player gets 20 seconds), and it
+PC has to yield: after 3 seconds with no audio at all it disconnects (a paused
+player gets 10 seconds), and it
 drops BlueZ's Trusted flag, or the adapter would reconnect within seconds and
-snatch them back. When the PC plays again the link is taken back at once, and
+snatch them back. When the PC plays again the link is taken back within a second, and
 retried every 3 seconds up to 12 times. \fBidle_release_secs\fR and
 \fBpaused_release_secs\fR in the config set those two delays; 0 never yields.
 .TP

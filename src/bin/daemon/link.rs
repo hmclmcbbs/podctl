@@ -490,6 +490,23 @@ pub async fn bt_connect(daemon: &Daemon) -> Response {
     }
 }
 
+/// 由"跟随音频"自己发起的让位：断开 + 摘 Trusted + 抑制拍门自动重连,
+/// 但**保留**抢连资格 —— 用户一恢复播放就该立刻连回来。
+pub async fn release_for_other_device(daemon: &Daemon) {
+    let Some(addr) = daemon.state.read().await.address.clone() else {
+        return;
+    };
+    let _ = tokio::task::spawn_blocking(move || bluez::disconnect(&addr)).await;
+    {
+        let mut s = daemon.state.write().await;
+        s.connected = false;
+        Daemon::touch(&mut s);
+    }
+    daemon.suppress_autoconnect(Duration::from_secs(120));
+    drop_trust(daemon).await;
+    let _ = daemon.events.send(Event::Disconnected);
+}
+
 pub async fn bt_disconnect(daemon: &Daemon) -> Response {
     let Some(addr) = daemon.state.read().await.address.clone() else {
         return Response::err("no AirPods paired.");

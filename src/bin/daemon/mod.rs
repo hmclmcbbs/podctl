@@ -158,7 +158,7 @@ fn follow_action(
                 .is_some_and(|t| now.duration_since(t) >= after)
         {
             st.idle_since = None;
-            st.armed = false;
+            // 保持 armed: 这是"没人放音"的正常让位, 一旦恢复播放应当立刻抢回。
             return FollowAction::Release;
         }
         return FollowAction::None;
@@ -617,7 +617,7 @@ impl Daemon {
     /// 无从得知，但可以让**电脑**在自己不出声时松开手，手机就能接过去；
     /// 反过来电脑一开始出声，就把耳机从手机手里抢回来。
     pub async fn audio_follow_keeper(self: Arc<Self>) {
-        const TICK: Duration = Duration::from_secs(2);
+        const TICK: Duration = Duration::from_secs(1);
 
         loop {
             tokio::time::sleep(TICK).await;
@@ -670,9 +670,7 @@ impl Daemon {
             match act {
                 FollowAction::Release => {
                     info!("电脑已空闲, 把耳机让给手机");
-                    let _ = link::bt_disconnect(&self).await;
-                    // Trusted 不摘掉的话, 适配器几秒内又把它连回来。
-                    link::drop_trust(&self).await;
+                    link::release_for_other_device(&self).await;
                 }
                 FollowAction::Steal => {
                     info!("电脑在放音, 把耳机从手机那边连过来");
@@ -1393,10 +1391,10 @@ mod follow_tests {
     #[test]
     fn the_default_config_releases_only_after_a_real_silence() {
         // 电脑 → 手机只能靠电脑放手（手机抢不走），所以"完全没声音"8 秒后
-        // 让位；播放器只是暂停则等 20 秒，留一点缓冲又不至于让人干等。
+        // 让位；播放器只是暂停则等 10 秒，留一点缓冲又不至于让人干等。
         let cfg = podctl::config::Config::default();
-        assert_eq!(cfg.idle_release_secs, 8);
-        assert_eq!(cfg.paused_release_secs, 20);
+        assert_eq!(cfg.idle_release_secs, 3);
+        assert_eq!(cfg.paused_release_secs, 10);
         assert!(
             cfg.paused_release_secs > cfg.idle_release_secs,
             "暂停要比彻底安静宽容得多"
@@ -1427,6 +1425,26 @@ mod follow_tests {
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
         assert_eq!(step(&mut st, base, 2, true, false), FollowAction::Steal);
+    }
+
+    #[test]
+    fn resuming_right_after_our_own_release_takes_the_buds_back_at_once() {
+        // 我们自己因为"没声音"让位之后, 不应该失去抢连资格 —— 用户一恢复
+        // 播放就要立刻连回来, 否则体验上"慢得离谱"。
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        step_with_release(&mut st, base, 0, true, true, Duration::from_secs(3));
+        // 安静第一拍只启动计时
+        assert_eq!(
+            step_with_release(&mut st, base, 4, false, true, Duration::from_secs(3)),
+            FollowAction::None
+        );
+        assert_eq!(
+            step_with_release(&mut st, base, 8, false, true, Duration::from_secs(3)),
+            FollowAction::Release
+        );
+        // 让位后链路断开, 一恢复播放就必须马上抢
+        assert_eq!(step(&mut st, base, 9, true, false), FollowAction::Steal);
     }
 
     #[test]
