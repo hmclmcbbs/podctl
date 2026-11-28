@@ -438,6 +438,36 @@ pub fn now_secs() -> i64 {
 // Request-side helpers: daemon dispatch calls into these for BlueZ ops.
 // They shell out via `podctl::bluez` and update cached state on success.
 
+/// 把链路让给别的设备时，顺手摘掉 BlueZ 的 `Trusted`。
+///
+/// 否则适配器自己会在几秒内把耳机又连回来 —— 手机那边永远抢不到。等电脑
+/// 重新放音、我们把耳机连回来时再按配置恢复。
+pub async fn drop_trust(daemon: &Daemon) {
+    let Some(addr) = daemon.state.read().await.address.clone() else {
+        return;
+    };
+    let _ = tokio::task::spawn_blocking(move || bluez::set_trusted(&addr, false)).await;
+    let mut s = daemon.state.write().await;
+    s.bluetooth.trusted = false;
+    s.bluetooth.auto_connect = false;
+    Daemon::touch(&mut s);
+}
+
+/// 恢复 BlueZ 的 `Trusted`（跟着用户的 `auto-connect` 设置）。
+pub async fn restore_trust(daemon: &Daemon) {
+    if !podctl::config::load().autoconnect {
+        return;
+    }
+    let Some(addr) = daemon.state.read().await.address.clone() else {
+        return;
+    };
+    let _ = tokio::task::spawn_blocking(move || bluez::set_trusted(&addr, true)).await;
+    let mut s = daemon.state.write().await;
+    s.bluetooth.trusted = true;
+    s.bluetooth.auto_connect = true;
+    Daemon::touch(&mut s);
+}
+
 pub async fn bt_connect(daemon: &Daemon) -> Response {
     let Some(addr) = daemon.state.read().await.address.clone() else {
         return Response::err("no AirPods paired — run 'podctl pair' first.");
@@ -475,6 +505,7 @@ pub async fn bt_disconnect(daemon: &Daemon) -> Response {
             // 拽回来，也不要被"跟着音频走"的守护在下一秒抢回来。
             daemon.suppress_autoconnect(Duration::from_secs(120));
             daemon.disarm_follow();
+            drop_trust(daemon).await;
             let _ = daemon.events.send(Event::Disconnected);
             Response::ok_done()
         }

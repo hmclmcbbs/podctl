@@ -653,9 +653,12 @@ impl Daemon {
                 FollowAction::Release => {
                     info!("电脑已空闲, 把耳机让给手机");
                     let _ = link::bt_disconnect(&self).await;
+                    // Trusted 不摘掉的话, 适配器几秒内又把它连回来。
+                    link::drop_trust(&self).await;
                 }
                 FollowAction::Steal => {
                     info!("电脑在放音, 把耳机从手机那边连过来");
+                    link::restore_trust(&self).await;
                     let _ = link::bt_connect(&self).await;
                 }
                 FollowAction::None => {}
@@ -1348,7 +1351,7 @@ mod follow_tests {
     }
 
     #[test]
-    fn by_default_the_link_is_never_dropped_on_the_pcs_own_volition() {
+    fn without_idle_release_the_link_is_never_dropped_on_the_pcs_own_volition() {
         // 用户要的行为：一直连着。电脑安静再久也不放手。
         let base = Instant::now();
         let mut st = FollowState::default();
@@ -1359,6 +1362,13 @@ mod follow_tests {
                 "默认不该主动断开（第 {secs} 秒）"
             );
         }
+    }
+
+    #[test]
+    fn the_default_config_hands_the_buds_over_after_a_short_quiet() {
+        // 手机没法从握着手链路的电脑那里"抢"，只能等电脑放手 ——
+        // 默认 20 秒没放音就让出去。
+        assert_eq!(podctl::config::Config::default().idle_release_secs, 20);
     }
 
     #[test]
