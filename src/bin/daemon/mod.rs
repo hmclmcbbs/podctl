@@ -109,10 +109,11 @@ struct FollowState {
     attempts: u32,
 }
 
-/// 连续几轮看到放音才动手，躲开提示音那种一两秒的响动。
+/// 连续几轮看到放音才动手。
 ///
-/// 1 拍 = 2 秒即可：用户已经明确"电脑一放音就该连回来"，早点动手更跟手。
-const STEAL_TICKS: u32 = 1;
+/// 必须 >1：断开的那一瞬间 PipeWire 会把暂停的播放器短暂"解除暂停"
+/// （目标 sink 消失了），那个 1 秒的假信号会让耳机刚交出去就被抢回来。
+const STEAL_TICKS: u32 = 3;
 /// 两次尝试连接之间至少隔这么久。
 ///
 /// BlueZ 自己一次 paging 就要十几秒，这个间隔只是防止排队堆积。
@@ -1424,7 +1425,10 @@ mod follow_tests {
         let base = Instant::now();
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
-        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::Steal);
+        // 要连响 3 拍才算"真的在放音"（1 秒的假信号不算）
+        assert_eq!(step(&mut st, base, 1, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 3, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1443,8 +1447,10 @@ mod follow_tests {
             step_with_release(&mut st, base, 8, false, true, Duration::from_secs(3)),
             FollowAction::Release
         );
-        // 让位后链路断开, 一恢复播放就必须马上抢
-        assert_eq!(step(&mut st, base, 9, true, false), FollowAction::Steal);
+        // 让位后链路断开, 恢复播放后连响 3 拍就抢
+        assert_eq!(step(&mut st, base, 9, true, false), FollowAction::None);
+        step(&mut st, base, 10, true, false);
+        assert_eq!(step(&mut st, base, 11, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1472,9 +1478,11 @@ mod follow_tests {
                 "电脑一直在放音 + 用户刚断开 → 不能抢回来"
             );
         }
-        // 音乐停了以后又响起，才允许抢
+        // 音乐停了以后又响起，才允许抢（要连响 3 拍）
         step(&mut st, base, 61, false, false);
-        assert_eq!(step(&mut st, base, 63, true, false), FollowAction::Steal);
+        step(&mut st, base, 63, true, false);
+        step(&mut st, base, 64, true, false);
+        assert_eq!(step(&mut st, base, 65, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1493,12 +1501,14 @@ mod follow_tests {
     }
 
     #[test]
-    fn even_one_tick_of_audio_is_enough_to_reach_for_the_buds() {
-        // 曾经要求连响两拍才动手（躲提示音），但用户要"跟手"，现在一拍就走：
-        // 连接本身要十几秒，真抢不到也没损失。
+    fn a_one_tick_blip_does_not_steal_the_buds() {
+        // 断开瞬间 PipeWire 会把暂停的播放器短暂 uncork 一秒 —— 这种假信号
+        // 绝不能把刚交给手机的耳机又抢回来。
         let base = Instant::now();
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
-        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::Steal);
+        assert_eq!(step(&mut st, base, 1, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 2, false, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 3, true, false), FollowAction::None);
     }
 }
