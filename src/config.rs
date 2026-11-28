@@ -116,7 +116,9 @@ impl Default for Config {
             crossfeed_strength: 30,
             balance: 0,
             mono: false,
-            autoconnect: true,
+            // 上游默认不开这个。开着等于让适配器一看到耳机就去连 ——
+            // 手机那边永远抢不过它。
+            autoconnect: false,
             follow_audio: true,
             idle_release_secs: 0,
         }

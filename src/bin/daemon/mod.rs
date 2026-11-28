@@ -624,6 +624,12 @@ impl Daemon {
             let release_after =
                 (cfg.idle_release_secs > 0).then(|| Duration::from_secs(cfg.idle_release_secs));
             let snap = self.snapshot().await;
+            // 适配器的 Trusted 一开着, 它看到耳机就自己连回来 —— 手机抢不到
+            // 的就是它。跟随音频模式下由我们决定连接, 所以把它按下去。
+            if !cfg.autoconnect && snap.bluetooth.trusted {
+                info!("清掉 BlueZ 的 Trusted: 抢连由 podctl 自己负责");
+                link::drop_trust(&self).await;
+            }
             let Some(addr) = snap.address.clone() else {
                 continue;
             };
@@ -1362,6 +1368,14 @@ mod follow_tests {
                 "默认不该主动断开（第 {secs} 秒）"
             );
         }
+    }
+
+    #[test]
+    fn the_adapter_is_not_left_to_snatch_the_buds_back() {
+        // Trusted 开着时 BlueZ 一看到耳机就连回来, 手机那边永远抢不到。
+        // 跟随音频模式下连接由 podctl 决定, 所以默认关掉它。
+        assert!(!podctl::config::Config::default().autoconnect);
+        assert!(podctl::config::Config::default().follow_audio);
     }
 
     #[test]

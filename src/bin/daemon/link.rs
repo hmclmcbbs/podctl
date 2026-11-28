@@ -561,10 +561,15 @@ pub async fn bt_set_trusted(daemon: &Daemon, on: bool) -> Response {
     };
     match tokio::task::spawn_blocking(move || bluez::set_trusted(&addr, on)).await {
         Ok(Ok(())) => {
-            let mut s = daemon.state.write().await;
-            s.bluetooth.trusted = on;
-            s.bluetooth.auto_connect = on;
-            Daemon::touch(&mut s);
+            {
+                let mut s = daemon.state.write().await;
+                s.bluetooth.trusted = on;
+                s.bluetooth.auto_connect = on;
+                Daemon::touch(&mut s);
+            }
+            // 这个开关要粘住：重启后 daemon 按配置重新决定要不要让 BlueZ
+            // 自己抢连。
+            let _ = podctl::config::set_autoconnect(on);
             Response::ok_done()
         }
         Ok(Err(e)) => Response::err_code(bluez::error_code_for(&e.to_string()), format!("{e}")),
