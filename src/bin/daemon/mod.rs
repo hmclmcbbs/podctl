@@ -110,6 +110,9 @@ struct FollowState {
     /// 上一次自己让位的时刻。让位后短暂"冷静期"内不再抢回 ——
     /// 断链瞬间 PipeWire 会把暂停的播放器短暂 uncork, 那是假信号。
     last_release: Option<Instant>,
+    /// 这一轮连着是从什么时候开始的。刚连上的头几秒绝不让位:
+    /// 链路/画质链还在建, 播放状态会短暂看不到。
+    connected_since: Option<Instant>,
 }
 
 /// 连续几轮看到放音才动手。
@@ -125,6 +128,8 @@ const RETRY_EVERY: Duration = Duration::from_secs(3);
 const MAX_ATTEMPTS: u32 = 12;
 /// 自己让位之后的"冷静期"：这段时间内无论看到什么都不要再抢回来。
 const RELEASE_GRACE: Duration = Duration::from_secs(5);
+/// 刚连上之后的保护期：这段时间内不让位（链路/效果链还在建立）。
+const HOLD_AFTER_CONNECT: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FollowAction {
@@ -143,6 +148,11 @@ fn follow_action(
     now: Instant,
     release_after: Option<Duration>,
 ) -> FollowAction {
+    if connected {
+        st.connected_since.get_or_insert(now);
+    } else {
+        st.connected_since = None;
+    }
     if playing {
         st.idle_since = None;
         st.playing = st.playing.saturating_add(1);
@@ -157,11 +167,17 @@ fn follow_action(
     if connected {
         // 默认 `release_after = None`：一直连着，不主动放手。手机要接的时候
         // 是它把链路拿走；我们只在电脑重新放音时把链路连回来。
+        // 刚连上的头几秒别动: 链路和效果链还在建立, "在放音"可能短暂看不到。
+        let settled_in = st
+            .connected_since
+            .is_none_or(|t| now.duration_since(t) >= HOLD_AFTER_CONNECT);
         if let Some(after) = release_after
             && !playing
-            && st
-                .idle_since
-                .is_some_and(|t| now.duration_since(t) >= after)
+            && settled_in
+            && st.idle_since.is_some_and(|t| {
+                // 设成 1 秒（或更小）= "一发现没声音就放手"。
+                after <= Duration::from_secs(1) || now.duration_since(t) >= after
+            })
         {
             st.idle_since = None;
             // 保持 armed: 这是"没人放音"的正常让位, 一旦恢复播放应当抢回;
@@ -658,22 +674,18 @@ impl Daemon {
                 info!("清掉 BlueZ 的 Trusted: 抢连由 podctl 自己负责");
                 link::drop_trust(&self).await;
             }
-            let Some(addr) = snap.address.clone() else {
+            if snap.address.is_none() {
                 continue;
-            };
+            }
             let connected = snap.connected;
-            let playing = {
-                let a = addr.clone();
-                tokio::task::spawn_blocking(move || {
-                    if connected {
-                        podctl::audio::sink_running_for(&a)
-                    } else {
-                        podctl::audio::local_playback_running()
-                    }
-                })
+            // 一律看"有没有未暂停的用户播放流"。
+            //
+            // 不能用 bluez sink 的 RUNNING 状态: 接了 EQ 链路之后那个 sink
+            // 很多时候压根不出现(pactl 里查无此项), 于是"音乐一直在放"也会
+            // 被判成安静 —— 结果就是连上 2 秒又让位, 来回拉锯。
+            let playing = tokio::task::spawn_blocking(podctl::audio::local_playback_running)
                 .await
-                .unwrap_or(false)
-            };
+                .unwrap_or(false);
 
             let (act, attempts_now) = {
                 let mut st = match self.follow.lock() {
@@ -1477,21 +1489,28 @@ mod follow_tests {
         // 一声"已断开"的提示音 —— 这些都算假信号, 冷静期内一律不抢。
         let base = Instant::now();
         let mut st = FollowState::default();
-        step_with_release(&mut st, base, 0, false, true, Duration::from_secs(3));
+        // 连上(t=0) → 保护期 8 秒内不让位
+        for t in 0..8 {
+            assert_eq!(
+                step_with_release(&mut st, base, t, false, true, Duration::from_secs(1)),
+                FollowAction::None,
+                "刚连上的保护期内不让位 ({t}s)"
+            );
+        }
         assert_eq!(
-            step_with_release(&mut st, base, 4, false, true, Duration::from_secs(3)),
+            step_with_release(&mut st, base, 9, false, true, Duration::from_secs(1)),
             FollowAction::Release
         );
-        // 让位后 1~4 秒里全是假信号
-        for t in 5..=8 {
+        // 让位后 5 秒冷静期内, 全是假信号也不抢
+        for t in 10..=13 {
             assert_eq!(
                 step(&mut st, base, t, true, false),
                 FollowAction::None,
                 "冷静期内不能抢 ({t}s)"
             );
         }
-        // 冷静期过后, 只要真的还在放, 连响够 3 拍就抢
-        assert_eq!(step(&mut st, base, 10, true, false), FollowAction::Steal);
+        // 冷静期过后, 只要真的还在放, 立刻抢
+        assert_eq!(step(&mut st, base, 15, true, false), FollowAction::Steal);
     }
 
     #[test]
