@@ -1391,10 +1391,10 @@ mod follow_tests {
     #[test]
     fn the_default_config_releases_only_after_a_real_silence() {
         // 电脑 → 手机只能靠电脑放手（手机抢不走），所以"完全没声音"8 秒后
-        // 让位；播放器只是暂停则等 10 秒，留一点缓冲又不至于让人干等。
+        // 让位；播放器只是暂停也只等 3 秒 —— 用户要的就是"切得快"。
         let cfg = podctl::config::Config::default();
-        assert_eq!(cfg.idle_release_secs, 3);
-        assert_eq!(cfg.paused_release_secs, 10);
+        assert_eq!(cfg.idle_release_secs, 2);
+        assert_eq!(cfg.paused_release_secs, 3);
         assert!(
             cfg.paused_release_secs > cfg.idle_release_secs,
             "暂停要比彻底安静宽容得多"

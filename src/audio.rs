@@ -330,22 +330,23 @@ pub fn has_any_streams() -> bool {
         .any(|block| !block.contains("AirPods EQ"))
 }
 
-/// 电脑上是否有任何一路输出正在出声（不管是不是耳机）。
+/// 电脑上是否**真的**在放用户的声音。
 ///
-/// 耳机没连着的时候用它判断"电脑这边是不是在放音"：只有真的在放，才值得
-/// 去把耳机从手机手里抢回来。
+/// 只看"未被暂停的、用户的"播放流：podctl 自己的 EQ 链路流不算，暂停中的
+/// 播放器也不算。用 sink 的 RUNNING 状态判断会误判 —— 一接上耳机、链路一
+/// 建起来，那条 sink 有时就是 RUNNING，于是"手机刚拿到又被电脑抢回去"。
 #[must_use]
 pub fn local_playback_running() -> bool {
-    let Ok(out) = pactl(&["list", "sinks", "short"]) else {
+    let Ok(out) = pactl(&["list", "sink-inputs"]) else {
         return false;
     };
-    out.lines().any(|line| {
-        let cols: Vec<&str> = line.split('\t').collect();
-        let Some(state) = cols.last() else {
+    out.split("Sink Input #").skip(1).any(|block| {
+        if block.contains("AirPods EQ") {
             return false;
-        };
-        // 耳机自己那条链也算"在放"，但上面的调用方只在没连着时才会走到这里。
-        state.trim() == "RUNNING"
+        }
+        !block
+            .lines()
+            .any(|line| line.trim().eq_ignore_ascii_case("Corked: yes"))
     })
 }
 
