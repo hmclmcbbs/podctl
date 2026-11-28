@@ -214,6 +214,8 @@ pub(crate) async fn notify_changed(
 #[derive(Clone, Default, PartialEq)]
 struct Shown {
     icon: String,
+    /// 位图也跟着状态走：图标名可能落在同一档，位图的电量条长度却变了。
+    spec: Option<crate::icons::IconSpec>,
     tooltip: (String, String),
     title: String,
     status: &'static str,
@@ -224,6 +226,7 @@ static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
 pub(crate) async fn emit_sni(conn: &Connection, snapshot: &TrayState) -> zbus::Result<()> {
     let now = Shown {
         icon: snapshot.icon_name(),
+        spec: Some(snapshot.icon_spec()),
         tooltip: snapshot.tooltip(),
         title: snapshot.title(),
         status: snapshot.status(),
@@ -236,7 +239,7 @@ pub(crate) async fn emit_sni(conn: &Connection, snapshot: &TrayState) -> zbus::R
     let before = before.unwrap_or_default();
     let iface_ref = conn.object_server().interface::<_, Item>(ITEM_PATH).await?;
     let emitter = iface_ref.signal_emitter();
-    if fresh || before.icon != now.icon {
+    if fresh || before.icon != now.icon || before.spec != now.spec {
         Item::new_icon(emitter).await?;
         Item::new_attention_icon(emitter).await?;
     }

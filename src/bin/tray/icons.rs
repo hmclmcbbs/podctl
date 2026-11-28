@@ -274,3 +274,248 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
+
+/// 托盘图标要表达的状态。`TrayState::icon_name` 与 `pixmaps` 都用它，
+/// 保证「图标名」和「像素图」永远是同一个状态。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IconSpec {
+    /// 没连上 / 守护进程不在。
+    Disconnected,
+    /// 连上了但电量还没读到。
+    Plain,
+    /// 电量最低的那只耳机的百分比（以及是否都在充电）。
+    Level { pct: u8, charging: bool },
+}
+
+impl IconSpec {
+    /// 该状态对应的图标名（供支持 `IconThemePath` 的宿主用）。
+    pub fn icon_name(self) -> String {
+        match self {
+            Self::Disconnected => DISCONNECTED.to_string(),
+            Self::Plain => PLAIN.to_string(),
+            Self::Level { pct, charging } => level(pct, charging),
+        }
+    }
+}
+
+/// 现行的图形（GNOME 面板更小，用粗一点的形状）。
+fn current_shape() -> &'static Shape {
+    if podctl::xdg::on_gnome() {
+        &BOLD
+    } else {
+        &FINE
+    }
+}
+
+/// 直接给出像素图（ARGB32，网络字节序）。
+///
+/// 有些宿主（inir/quickshell 就是）不看 `IconThemePath`，于是自定义图标名
+/// 全查不到 —— 图标空白、连托盘项都点不出来。把图标位图一并发布出去，
+/// 谁都能显示。
+#[must_use]
+pub fn pixmaps(spec: IconSpec) -> Vec<(i32, i32, Vec<u8>)> {
+    const SIZES: [u32; 4] = [16, 22, 32, 48];
+    let shape = current_shape();
+    SIZES
+        .iter()
+        .map(|&size| (size as i32, size as i32, rasterize(shape, spec, size)))
+        .collect()
+}
+
+/// 和 `svg()` 同一套几何，直接用 tiny-skia 画出来。
+fn rasterize(shape: &Shape, spec: IconSpec, size: u32) -> Vec<u8> {
+    use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
+
+    const TEXT: (u8, u8, u8) = (0x23, 0x26, 0x29);
+    const POSITIVE: (u8, u8, u8) = (0x27, 0xae, 0x60);
+    const NEGATIVE: (u8, u8, u8) = (0xda, 0x44, 0x53);
+
+    let faded = matches!(spec, IconSpec::Disconnected);
+    let base_alpha = if faded { 0.45_f32 } else { 1.0 };
+    let mut pixmap = Pixmap::new(size, size).expect("non-zero icon size");
+    let scale = size as f32 / 16.0;
+    let transform = Transform::from_scale(scale, scale);
+    let mut paint = Paint {
+        anti_alias: true,
+        ..Paint::default()
+    };
+
+    // 耳机本体：两个耳罩 + 两根柄。
+    let mut body = PathBuilder::new();
+    for (cx, sx) in shape.buds {
+        body.push_circle(cx as f32, shape.head_y as f32, shape.head_r as f32);
+        push_stadium(&mut body, sx, shape.head_y, shape.stem_w, shape.stem_h);
+    }
+    if let Some(path) = body.finish() {
+        paint.set_color(argb(TEXT, base_alpha));
+        pixmap.fill_path(&path, &paint, FillRule::Winding, transform, None);
+    }
+
+    let (level, charging) = match spec {
+        IconSpec::Level { pct, charging } => (Some(pct), charging),
+        _ => (None, false),
+    };
+    if level.is_some() || faded {
+        // 充电时电量条缩短，给闪电让位。
+        let width = if charging {
+            shape.bar_w_charging
+        } else {
+            shape.bar_w
+        };
+        let mut track = PathBuilder::new();
+        push_stadium(&mut track, shape.bar_x, shape.bar_y, width, shape.bar_h);
+        if let Some(path) = track.finish() {
+            paint.set_color(argb(TEXT, 0.3 * base_alpha));
+            pixmap.fill_path(&path, &paint, FillRule::Winding, transform, None);
+        }
+        if let Some(pct) = level {
+            let filled = width * f64::from(pct) / 100.0;
+            if filled > 0.0 {
+                let mut bar = PathBuilder::new();
+                push_stadium(&mut bar, shape.bar_x, shape.bar_y, filled, shape.bar_h);
+                if let Some(path) = bar.finish() {
+                    let color = if pct <= RED_UP_TO && !charging {
+                        NEGATIVE
+                    } else {
+                        POSITIVE
+                    };
+                    paint.set_color(argb(color, base_alpha));
+                    pixmap.fill_path(&path, &paint, FillRule::Winding, transform, None);
+                }
+            }
+        }
+        if charging {
+            // 与 SVG 里同一个闪电多边形。
+            let mut bolt = PathBuilder::new();
+            bolt.move_to(14.8, 11.2);
+            bolt.line_to(12.3, 14.1);
+            bolt.line_to(13.7, 14.1);
+            bolt.line_to(13.1, 16.0);
+            bolt.line_to(15.6, 12.9);
+            bolt.line_to(14.2, 12.9);
+            bolt.close();
+            if let Some(path) = bolt.finish() {
+                paint.set_color(argb(TEXT, base_alpha));
+                pixmap.fill_path(&path, &paint, FillRule::Winding, transform, None);
+            }
+        }
+    }
+
+    // pixmap 里是预乘的 RGBA；SNI 要 ARGB32（网络字节序），先反预乘。
+    let mut out = Vec::with_capacity((size * size * 4) as usize);
+    for px in pixmap.data().as_chunks::<4>().0 {
+        let a = u32::from(px[3]);
+        let unpremultiply = |c: u8| (u32::from(c) * 255).checked_div(a).unwrap_or(0).min(255);
+        let (r, g, b) = (
+            unpremultiply(px[0]),
+            unpremultiply(px[1]),
+            unpremultiply(px[2]),
+        );
+        out.push(a as u8);
+        out.push(r as u8);
+        out.push(g as u8);
+        out.push(b as u8);
+    }
+    out
+}
+
+fn argb((r, g, b): (u8, u8, u8), alpha: f32) -> tiny_skia::Color {
+    let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    tiny_skia::Color::from_rgba8(r, g, b, a)
+}
+
+/// 圆角条：两端各一个圆，中间一块矩形（nonzero 填充天然并集）。
+fn push_stadium(pb: &mut tiny_skia::PathBuilder, x: f64, y: f64, w: f64, h: f64) {
+    use tiny_skia::Rect;
+    let r = (w / 2.0).min(h / 2.0);
+    if w >= h {
+        pb.push_circle((x + r) as f32, (y + h / 2.0) as f32, r as f32);
+        pb.push_circle((x + w - r) as f32, (y + h / 2.0) as f32, r as f32);
+        if let Some(rect) = Rect::from_xywh(
+            x as f32,
+            (y + h / 2.0 - r) as f32,
+            w as f32,
+            (2.0 * r) as f32,
+        ) {
+            pb.push_rect(rect);
+        }
+    } else {
+        pb.push_circle((x + w / 2.0) as f32, (y + r) as f32, r as f32);
+        pb.push_circle((x + w / 2.0) as f32, (y + h - r) as f32, r as f32);
+        if let Some(rect) = Rect::from_xywh(
+            (x + w / 2.0 - r) as f32,
+            y as f32,
+            (2.0 * r) as f32,
+            h as f32,
+        ) {
+            pb.push_rect(rect);
+        }
+    }
+}
+
+#[cfg(test)]
+mod pixmap_tests {
+    use super::{IconSpec, pixmaps};
+
+    #[test]
+    fn pixmaps_are_argb32_and_not_blank() {
+        for spec in [
+            IconSpec::Disconnected,
+            IconSpec::Plain,
+            IconSpec::Level {
+                pct: 80,
+                charging: false,
+            },
+            IconSpec::Level {
+                pct: 10,
+                charging: true,
+            },
+        ] {
+            let list = pixmaps(spec);
+            assert_eq!(list.len(), 4, "16/22/32/48 四档");
+            for (w, h, data) in list {
+                assert_eq!(data.len(), (w * h * 4) as usize, "{spec:?} {w}x{h}");
+                let opaque = data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|px| px[0] > 0)
+                    .count();
+                assert!(
+                    opaque > 20,
+                    "{spec:?} 画出来不能是空白 (只有 {opaque} 个不透明像素)"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_level_draws_a_longer_bar_than_a_low_one() {
+        // 数"绿色"像素: 电量条的外框是 30% 灰, 填充才是绿/红,
+        // 所以满电的绿色像素一定比 10% 的多。
+        let filled = |spec| {
+            pixmaps(spec)
+                .into_iter()
+                .next()
+                .map(|(_, _, data)| {
+                    // ARGB32: [A, R, G, B] —— G 比 R/B 都大就是绿色
+                    data.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .filter(|px| px[2] > px[1] && px[2] > px[3] && px[0] > 0)
+                        .count()
+                })
+                .unwrap_or(0)
+        };
+        let low = filled(IconSpec::Level {
+            pct: 40,
+            charging: false,
+        });
+        let high = filled(IconSpec::Level {
+            pct: 100,
+            charging: false,
+        });
+        assert!(low > 0, "40% 也要画出一段电量条");
+        assert!(high > low, "满电的图标电量条更长: {high} vs {low}");
+    }
+}

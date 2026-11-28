@@ -30,6 +30,7 @@ _podctl() {
         'unpair:remove the pairing'
         'list:every paired AirPods'
         'auto-connect:BlueZ trusted flag'
+        'follow-audio:switch the link to whoever is playing audio'
         'icloud:iCloud pairing keys / auto-connect'
         'volume:sink volume'
         'mute:mute the AirPods sink'
@@ -78,6 +79,7 @@ _podctl() {
         'forget:unpair'
         'ls:list'
         'auto:auto-connect'
+        'follow:follow-audio'
         'v:volume'
         'vol:volume'
         'p:profile'
@@ -179,6 +181,11 @@ _podctl() {
                 1) compadd on off ;;
             esac
             ;;
+        follow-audio|follow)
+            case $argpos in
+                1) compadd on off ;;
+            esac
+            ;;
         icloud)
             case $argpos in
                 1) compadd status import on off ;;
@@ -262,7 +269,7 @@ _podctl() {
             ;;
         help)
             case $argpos in
-                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime mic-gain mic-noise volume-swipe connect disconnect pair unpair list auto-connect icloud volume mute profile codec default latency limit crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
+                1) compadd status battery ping history stats mode conv spatial ear mic mic-source loud-reduction press tone-on-press rename one-bud-anc auto-anc chime mic-gain mic-noise volume-swipe connect disconnect pair unpair list auto-connect follow-audio icloud volume mute profile codec default latency limit crossfeed balance mono surround eq watch meter ble tray popup reboot doctor config prompt completion debug install uninstall help version ;;
             esac
             ;;
     esac

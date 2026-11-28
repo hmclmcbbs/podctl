@@ -53,6 +53,27 @@ impl TrayState {
         self.audio = AudioState::default();
     }
 
+    /// 图标该表达的状态：断开 / 电量未知 / 某档电量。
+    ///
+    /// 图标名和像素图都由它推导，两者不会对不上。
+    pub fn icon_spec(&self) -> icons::IconSpec {
+        if !self.daemon_up || !self.connected {
+            return icons::IconSpec::Disconnected;
+        }
+        let b = &self.battery;
+        let buds = [(b.left, b.left_charging), (b.right, b.right_charging)];
+        let known = buds.iter().filter_map(|&(p, c)| p.map(|p| (p, c)));
+        match known.clone().map(|(p, _)| p).min() {
+            // Charging only once every bud that reports is: one in the
+            // case and one in the ear still runs down.
+            Some(lowest) => icons::IconSpec::Level {
+                pct: lowest,
+                charging: known.clone().all(|(_, c)| c),
+            },
+            None => icons::IconSpec::Plain,
+        }
+    }
+
     pub fn icon_name(&self) -> String {
         if icons::theme_path().is_none() {
             // Theme icons only: never battery-*, which the theme draws
@@ -64,18 +85,7 @@ impl TrayState {
             }
             .into();
         }
-        if !self.daemon_up || !self.connected {
-            return icons::DISCONNECTED.into();
-        }
-        let b = &self.battery;
-        let buds = [(b.left, b.left_charging), (b.right, b.right_charging)];
-        let known = buds.iter().filter_map(|&(p, c)| p.map(|p| (p, c)));
-        match known.clone().map(|(p, _)| p).min() {
-            // Charging only once every bud that reports is: one in the
-            // case and one in the ear still runs down.
-            Some(lowest) => icons::level(lowest, known.clone().all(|(_, c)| c)),
-            None => icons::PLAIN.into(),
-        }
+        self.icon_spec().icon_name()
     }
 
     pub fn status(&self) -> &'static str {

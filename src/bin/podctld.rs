@@ -35,6 +35,12 @@ async fn main() -> anyhow::Result<()> {
         tokio::spawn(async move { d.audio_keeper().await });
     }
 
+    // 谁在放音就把耳机连给谁（让手机那边也能无缝接手）。
+    {
+        let d = Arc::clone(&daemon);
+        tokio::spawn(async move { d.audio_follow_keeper().await });
+    }
+
     // D-Bus control interface (org.podctl).
     {
         let d = Arc::clone(&daemon);

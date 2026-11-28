@@ -74,6 +74,7 @@ pub struct Daemon {
     /// Auto-connect bookkeeping: last attempt, and a window after a manual
     /// disconnect during which advertisements must not reconnect.
     auto_connect: std::sync::Mutex<AutoConnectState>,
+    follow: std::sync::Mutex<FollowState>,
     /// Microphone status, kept out of `state` because the link loop rebuilds
     /// that every poll and would wipe it (same reason EQ has its own Arc).
     mic_state: std::sync::Arc<std::sync::RwLock<MicStatus>>,
@@ -89,6 +90,86 @@ pub struct Daemon {
 struct MicStatus {
     status: String,
     error: String,
+}
+
+/// 「谁在放音就归谁」的状态机。
+///
+/// `armed` 的意义：必须**见过一次电脑没在放音**才允许抢耳机。手动断开之后
+/// 立刻又在放的音频（用户还在放歌，只是想让手机接）不该被马上抢回来。
+#[derive(Default)]
+struct FollowState {
+    armed: bool,
+    /// 连续看到"电脑在放音"的轮数。
+    playing: u32,
+    /// 第一次看到"电脑没在放音"的时刻（用来等够再让出去）。
+    idle_since: Option<Instant>,
+    /// 上一次尝试连接的时刻（失败后别疯狂重试）。
+    last_attempt: Option<Instant>,
+    /// 这一轮音频已经试过几次连接了。
+    attempts: u32,
+}
+
+/// 电脑安静这么久之后让出耳机。
+const RELEASE_AFTER: Duration = Duration::from_secs(30);
+/// 连续几轮看到放音才动手，躲开提示音那种一两秒的响动。
+const STEAL_TICKS: u32 = 2;
+/// 两次尝试连接之间至少隔这么久。
+const RETRY_EVERY: Duration = Duration::from_secs(10);
+/// 一轮放音最多试几次，免得一直敲手机那扇门。
+const MAX_ATTEMPTS: u32 = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FollowAction {
+    None,
+    /// 电脑闲下来了，把耳机让给手机。
+    Release,
+    /// 电脑在放音，把耳机连过来。
+    Steal,
+}
+
+/// 「谁在放音就归谁」的决策（纯函数，便于测试）。
+fn follow_action(
+    st: &mut FollowState,
+    playing: bool,
+    connected: bool,
+    now: Instant,
+) -> FollowAction {
+    if playing {
+        st.idle_since = None;
+        st.playing = st.playing.saturating_add(1);
+    } else {
+        st.playing = 0;
+        // 见过一次"没在放"之后才有资格抢：手动断开的当下如果电脑还在放歌，
+        // 不该立刻又被抢回来。
+        st.armed = true;
+        st.attempts = 0;
+        st.idle_since.get_or_insert(now);
+    }
+    if connected {
+        if !playing
+            && st
+                .idle_since
+                .is_some_and(|t| now.duration_since(t) >= RELEASE_AFTER)
+        {
+            st.idle_since = None;
+            st.armed = false;
+            return FollowAction::Release;
+        }
+        return FollowAction::None;
+    }
+    if playing
+        && st.armed
+        && st.playing >= STEAL_TICKS
+        && st.attempts < MAX_ATTEMPTS
+        && st
+            .last_attempt
+            .is_none_or(|t| now.duration_since(t) >= RETRY_EVERY)
+    {
+        st.last_attempt = Some(now);
+        st.attempts += 1;
+        return FollowAction::Steal;
+    }
+    FollowAction::None
 }
 
 #[derive(Default)]
@@ -119,6 +200,7 @@ impl Daemon {
             eq: tokio::sync::Mutex::new(None),
             mic_tx: std::sync::Mutex::new(None),
             auto_connect: std::sync::Mutex::new(AutoConnectState::default()),
+            follow: std::sync::Mutex::new(FollowState::default()),
             mic_state: std::sync::Arc::new(std::sync::RwLock::new(MicStatus::default())),
             battery_log: std::sync::Mutex::new(None),
             default_lost: std::sync::atomic::AtomicBool::new(false),
@@ -152,6 +234,15 @@ impl Daemon {
         tokio::spawn(async move {
             let _ = link::bt_connect(&d).await;
         });
+    }
+
+    /// 关掉「跟着音频走」的抢连资格：要再看到一次电脑安静，才允许抢。
+    pub fn disarm_follow(&self) {
+        if let Ok(mut st) = self.follow.lock() {
+            st.armed = false;
+            st.playing = 0;
+            st.attempts = 0;
+        }
     }
 
     /// A manual disconnect should stick: no auto-reconnect for a while.
@@ -514,6 +605,59 @@ impl Daemon {
         }
     }
 
+    /// 谁在放音，就把耳机连给谁。
+    ///
+    /// AirPods 一次只连一台设备，没有真正的多点连接：手机开始放音时我们
+    /// 无从得知，但可以让**电脑**在自己不出声时松开手，手机就能接过去；
+    /// 反过来电脑一开始出声，就把耳机从手机手里抢回来。
+    pub async fn audio_follow_keeper(self: Arc<Self>) {
+        const TICK: Duration = Duration::from_secs(2);
+
+        loop {
+            tokio::time::sleep(TICK).await;
+            if !podctl::config::load().follow_audio {
+                continue;
+            }
+            let snap = self.snapshot().await;
+            let Some(addr) = snap.address.clone() else {
+                continue;
+            };
+            let connected = snap.connected;
+            let playing = {
+                let a = addr.clone();
+                tokio::task::spawn_blocking(move || {
+                    if connected {
+                        podctl::audio::sink_running_for(&a)
+                    } else {
+                        podctl::audio::local_playback_running()
+                    }
+                })
+                .await
+                .unwrap_or(false)
+            };
+
+            let act = {
+                let mut st = match self.follow.lock() {
+                    Ok(g) => g,
+                    Err(p) => p.into_inner(),
+                };
+                follow_action(&mut st, playing, connected, Instant::now())
+            };
+
+            match act {
+                FollowAction::Release => {
+                    info!("电脑已空闲, 把耳机让给手机");
+                    let _ = link::bt_disconnect(&self).await;
+                }
+                FollowAction::Steal => {
+                    info!("电脑在放音, 把耳机从手机那边连过来");
+                    let _ = link::bt_connect(&self).await;
+                }
+                FollowAction::None => {}
+            }
+        }
+    }
+
     /// Put the chain back as the default sink when a transient (a dropped AAP
     /// session, a profile renegotiation) made WirePlumber fall back to the
     /// local speakers — otherwise the user's audio silently plays there.
@@ -720,6 +864,10 @@ impl Daemon {
             Request::Unpair => link::bt_unpair(self).await,
             Request::List => link::bt_list().await,
             Request::SetAutoConnect { on } => link::bt_set_trusted(self, on).await,
+            Request::SetFollowAudio { on } => match podctl::config::set_follow_audio(on) {
+                Ok(()) => Response::ok_done(),
+                Err(e) => Response::err_code(ErrorCode::Internal, format!("{e}")),
+            },
 
             Request::SetVolume { percent } => audio_set_volume(self, percent).await,
             Request::SetMuted { muted } => audio_set_muted(self, muted).await,
@@ -1150,5 +1298,103 @@ async fn audio_set_latency(d: &Daemon, ms: i32) -> Response {
         }
         Ok(Err(e)) => audio_err(e.to_string()),
         Err(e) => Response::err_code(ErrorCode::Internal, format!("audio task: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::{FollowAction, FollowState, follow_action};
+    use std::time::{Duration, Instant};
+
+    /// 走一拍：`at` 是相对于基准时刻的秒数。
+    fn step(
+        st: &mut FollowState,
+        base: Instant,
+        secs: u64,
+        playing: bool,
+        connected: bool,
+    ) -> FollowAction {
+        follow_action(st, playing, connected, base + Duration::from_secs(secs))
+    }
+
+    #[test]
+    fn a_connected_link_is_released_once_the_pc_has_been_quiet_long_enough() {
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        assert_eq!(step(&mut st, base, 0, true, true), FollowAction::None);
+        // 安静 10 秒还舍不得放（计时从这一刻起）
+        assert_eq!(step(&mut st, base, 10, false, true), FollowAction::None);
+        // 安静满 30 秒 → 让给手机
+        assert_eq!(step(&mut st, base, 41, false, true), FollowAction::Release);
+    }
+
+    #[test]
+    fn quiet_while_still_playing_never_releases() {
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        for secs in 0..120 {
+            assert_eq!(step(&mut st, base, secs, true, true), FollowAction::None);
+        }
+    }
+
+    #[test]
+    fn the_pc_takes_the_buds_back_once_it_starts_playing_again() {
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        // 先安静一拍（有了抢的资格），再开始放音
+        step(&mut st, base, 0, false, false);
+        assert_eq!(
+            step(&mut st, base, 2, true, false),
+            FollowAction::None,
+            "第一拍还不动"
+        );
+        assert_eq!(step(&mut st, base, 4, true, false), FollowAction::Steal);
+    }
+
+    #[test]
+    fn a_manual_disconnect_is_not_undone_by_music_that_never_stopped() {
+        let base = Instant::now();
+        // 刚刚被 bt_disconnect 关掉抢连资格
+        let mut st = FollowState {
+            armed: false,
+            ..FollowState::default()
+        };
+        for secs in 0..60 {
+            assert_eq!(
+                step(&mut st, base, secs, true, false),
+                FollowAction::None,
+                "电脑一直在放音 + 用户刚断开 → 不能抢回来"
+            );
+        }
+        // 音乐停了以后又响起，才允许抢
+        step(&mut st, base, 61, false, false);
+        step(&mut st, base, 63, true, false);
+        assert_eq!(step(&mut st, base, 65, true, false), FollowAction::Steal);
+    }
+
+    #[test]
+    fn one_playback_session_only_tries_a_few_times() {
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        step(&mut st, base, 0, false, false);
+        let mut steals = 0;
+        // 一直连不上：每 10 秒一次，最多 3 次
+        for secs in 0..200 {
+            if step(&mut st, base, secs, true, false) == FollowAction::Steal {
+                steals += 1;
+            }
+        }
+        assert_eq!(steals, 3, "一轮放音最多试 3 次，别一直敲手机的门");
+    }
+
+    #[test]
+    fn a_short_notification_does_not_steal_the_buds() {
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        step(&mut st, base, 0, false, false);
+        // 只响了一拍就停了
+        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 4, false, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 6, true, false), FollowAction::None);
     }
 }

@@ -314,6 +314,25 @@ pub fn sink_running_for(addr: &str) -> bool {
     sink_state_for(addr) == Some(true)
 }
 
+/// 电脑上是否有任何一路输出正在出声（不管是不是耳机）。
+///
+/// 耳机没连着的时候用它判断"电脑这边是不是在放音"：只有真的在放，才值得
+/// 去把耳机从手机手里抢回来。
+#[must_use]
+pub fn local_playback_running() -> bool {
+    let Ok(out) = pactl(&["list", "sinks", "short"]) else {
+        return false;
+    };
+    out.lines().any(|line| {
+        let cols: Vec<&str> = line.split('\t').collect();
+        let Some(state) = cols.last() else {
+            return false;
+        };
+        // 耳机自己那条链也算"在放"，但上面的调用方只在没连着时才会走到这里。
+        state.trim() == "RUNNING"
+    })
+}
+
 /// Whether the device's sink is running, or `None` without one.
 #[must_use]
 pub fn sink_state_for(addr: &str) -> Option<bool> {

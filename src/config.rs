@@ -82,6 +82,9 @@ pub struct Config {
     /// Connect automatically when the buds' case announces itself ("iCloud
     /// auto-pair"): opening the case brings the link up without a keystroke.
     pub autoconnect: bool,
+    /// 跟着音频走: 电脑开始放音就把耳机连过来, 电脑空闲一段时间就让给手机
+    /// (AirPods 只会连着一边, 想让"谁在放就归谁"只能由这边主动连接/断开)。
+    pub follow_audio: bool,
 }
 
 impl Default for Config {
@@ -105,6 +108,7 @@ impl Default for Config {
             balance: 0,
             mono: false,
             autoconnect: true,
+            follow_audio: true,
         }
     }
 }
@@ -345,6 +349,11 @@ fn apply_text(cfg: &mut Config, text: &str) {
                     cfg.autoconnect = on;
                 }
             }
+            "follow_audio" => {
+                if let Some(on) = parse_bool(v) {
+                    cfg.follow_audio = on;
+                }
+            }
             _ => {}
         }
     }
@@ -418,6 +427,10 @@ pub fn set_autoconnect(on: bool) -> std::io::Result<()> {
     set("autoconnect", &on.to_string())
 }
 
+pub fn set_follow_audio(on: bool) -> std::io::Result<()> {
+    set("follow_audio", &on.to_string())
+}
+
 pub fn set_mic_source(on: bool) -> std::io::Result<()> {
     set("mic_source", &on.to_string())
 }
@@ -487,7 +500,7 @@ pub fn check() -> Vec<String> {
         let k = k.trim();
         let v = v.trim().trim_matches('"').trim_matches('\'');
         match k {
-            "ble" | "ear_detection" | "mic_source" | "autoconnect" => {
+            "ble" | "ear_detection" | "mic_source" | "autoconnect" | "follow_audio" => {
                 if parse_bool(v).is_none() {
                     issues.push(format!("line {}: {k} expects true/false", n + 1));
                 }

@@ -87,6 +87,7 @@ pub fn print_verb(verb: &str) -> i32 {
         "unpair" => UNPAIR,
         "list" => LIST,
         "auto-connect" => AUTO,
+        "follow-audio" => FOLLOW_AUDIO,
         "icloud" => ICLOUD,
         "volume" => VOLUME,
         "mute" => MUTE,
@@ -399,6 +400,19 @@ range.
 
     podctl auto on
     podctl auto off
+";
+
+const FOLLOW_AUDIO: &str = "\
+podctl follow-audio — 谁在放音，耳机就归谁
+
+AirPods 一次只连一台设备，没有真正的多点连接。开了这个之后，电脑这边会
+自己让位：电脑安静 RELEASE 秒就把耳机断开，手机一放音就能接过去；反过来
+电脑一开始放音，就把它从手机手里连回来。每轮放音最多尝试 3 次，避免一直
+打扰正在放歌的手机。
+
+    podctl follow-audio on
+    podctl follow on
+    podctl follow off
 ";
 
 const VOLUME: &str = "\

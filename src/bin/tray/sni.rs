@@ -171,7 +171,8 @@ impl Item {
 
     #[zbus(property)]
     async fn icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
-        Vec::new()
+        // 有些宿主解析不了 `IconThemePath`（inir/quickshell 就是），只认位图。
+        crate::icons::pixmaps(self.state.read().await.icon_spec())
     }
 
     #[zbus(property)]
@@ -191,7 +192,7 @@ impl Item {
 
     #[zbus(property)]
     async fn attention_icon_pixmap(&self) -> Vec<(i32, i32, Vec<u8>)> {
-        Vec::new()
+        crate::icons::pixmaps(self.state.read().await.icon_spec())
     }
 
     #[zbus(property)]
@@ -203,7 +204,12 @@ impl Item {
     async fn tool_tip(&self) -> (String, Vec<(i32, i32, Vec<u8>)>, String, String) {
         let s = self.state.read().await;
         let (title, body) = s.tooltip();
-        (s.icon_name(), Vec::new(), title, body)
+        (
+            s.icon_name(),
+            crate::icons::pixmaps(s.icon_spec()),
+            title,
+            body,
+        )
     }
 
     #[zbus(property)]

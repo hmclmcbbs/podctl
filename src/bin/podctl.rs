@@ -564,6 +564,9 @@ fn parse_verb(verb: &str, rest: &[String]) -> Result<Request, CliError> {
         "auto-connect" | "auto" => Request::SetAutoConnect {
             on: parse_on_off(rest, verb)?,
         },
+        "follow-audio" | "follow" => Request::SetFollowAudio {
+            on: parse_on_off(rest, verb)?,
+        },
 
         "volume" | "vol" | "v" => Request::SetVolume {
             percent: parse_percent(rest, verb)?,

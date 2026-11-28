@@ -466,9 +466,15 @@ pub async fn bt_disconnect(daemon: &Daemon) -> Response {
     };
     match tokio::task::spawn_blocking(move || bluez::disconnect(&addr)).await {
         Ok(Ok(())) => {
-            let mut s = daemon.state.write().await;
-            s.connected = false;
-            Daemon::touch(&mut s);
+            {
+                let mut s = daemon.state.write().await;
+                s.connected = false;
+                Daemon::touch(&mut s);
+            }
+            // 断开是"我要把它交给手机"的意思：既不要让刚配对的气泡把它
+            // 拽回来，也不要被"跟着音频走"的守护在下一秒抢回来。
+            daemon.suppress_autoconnect(Duration::from_secs(120));
+            daemon.disarm_follow();
             let _ = daemon.events.send(Event::Disconnected);
             Response::ok_done()
         }

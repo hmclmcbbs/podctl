@@ -97,6 +97,10 @@ pub enum Request {
     SetAutoConnect {
         on: bool,
     },
+    /// 跟着音频自动在手机/电脑之间切换耳机。
+    SetFollowAudio {
+        on: bool,
+    },
 
     SetVolume {
         percent: u8,

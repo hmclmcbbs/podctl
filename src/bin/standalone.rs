@@ -36,7 +36,8 @@ pub fn dispatch(req: &Request) -> Response {
         Request::SetAutoConnect { on } => bt_auto(*on),
         Request::Rename { name } => bt_rename(name),
 
-        Request::SetMode { .. }
+        Request::SetFollowAudio { .. }
+        | Request::SetMode { .. }
         | Request::SetConv { .. }
         | Request::SetSpatial { .. }
         | Request::SetEarDetection { .. }
