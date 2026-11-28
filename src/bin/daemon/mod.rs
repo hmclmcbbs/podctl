@@ -109,8 +109,6 @@ struct FollowState {
     attempts: u32,
 }
 
-/// 电脑安静这么久之后让出耳机。
-const RELEASE_AFTER: Duration = Duration::from_secs(30);
 /// 连续几轮看到放音才动手，躲开提示音那种一两秒的响动。
 const STEAL_TICKS: u32 = 2;
 /// 两次尝试连接之间至少隔这么久。
@@ -133,6 +131,7 @@ fn follow_action(
     playing: bool,
     connected: bool,
     now: Instant,
+    release_after: Option<Duration>,
 ) -> FollowAction {
     if playing {
         st.idle_since = None;
@@ -146,10 +145,13 @@ fn follow_action(
         st.idle_since.get_or_insert(now);
     }
     if connected {
-        if !playing
+        // 默认 `release_after = None`：一直连着，不主动放手。手机要接的时候
+        // 是它把链路拿走；我们只在电脑重新放音时把链路连回来。
+        if let Some(after) = release_after
+            && !playing
             && st
                 .idle_since
-                .is_some_and(|t| now.duration_since(t) >= RELEASE_AFTER)
+                .is_some_and(|t| now.duration_since(t) >= after)
         {
             st.idle_since = None;
             st.armed = false;
@@ -615,9 +617,12 @@ impl Daemon {
 
         loop {
             tokio::time::sleep(TICK).await;
-            if !podctl::config::load().follow_audio {
+            let cfg = podctl::config::load();
+            if !cfg.follow_audio {
                 continue;
             }
+            let release_after =
+                (cfg.idle_release_secs > 0).then(|| Duration::from_secs(cfg.idle_release_secs));
             let snap = self.snapshot().await;
             let Some(addr) = snap.address.clone() else {
                 continue;
@@ -641,7 +646,7 @@ impl Daemon {
                     Ok(g) => g,
                     Err(p) => p.into_inner(),
                 };
-                follow_action(&mut st, playing, connected, Instant::now())
+                follow_action(&mut st, playing, connected, Instant::now(), release_after)
             };
 
             match act {
@@ -1306,7 +1311,8 @@ mod follow_tests {
     use super::{FollowAction, FollowState, follow_action};
     use std::time::{Duration, Instant};
 
-    /// 走一拍：`at` 是相对于基准时刻的秒数。
+    /// 走一拍：`at` 是相对于基准时刻的秒数。默认 `release_after = None`
+    /// （也就是"一直连着，不主动断开"）。
     fn step(
         st: &mut FollowState,
         base: Instant,
@@ -1314,34 +1320,69 @@ mod follow_tests {
         playing: bool,
         connected: bool,
     ) -> FollowAction {
-        follow_action(st, playing, connected, base + Duration::from_secs(secs))
+        follow_action(
+            st,
+            playing,
+            connected,
+            base + Duration::from_secs(secs),
+            None,
+        )
+    }
+
+    /// 同上，但允许主动放手。
+    fn step_with_release(
+        st: &mut FollowState,
+        base: Instant,
+        secs: u64,
+        playing: bool,
+        connected: bool,
+        release: Duration,
+    ) -> FollowAction {
+        follow_action(
+            st,
+            playing,
+            connected,
+            base + Duration::from_secs(secs),
+            Some(release),
+        )
     }
 
     #[test]
-    fn a_connected_link_is_released_once_the_pc_has_been_quiet_long_enough() {
+    fn by_default_the_link_is_never_dropped_on_the_pcs_own_volition() {
+        // 用户要的行为：一直连着。电脑安静再久也不放手。
         let base = Instant::now();
         let mut st = FollowState::default();
-        assert_eq!(step(&mut st, base, 0, true, true), FollowAction::None);
-        // 安静 10 秒还舍不得放（计时从这一刻起）
-        assert_eq!(step(&mut st, base, 10, false, true), FollowAction::None);
-        // 安静满 30 秒 → 让给手机
-        assert_eq!(step(&mut st, base, 41, false, true), FollowAction::Release);
-    }
-
-    #[test]
-    fn quiet_while_still_playing_never_releases() {
-        let base = Instant::now();
-        let mut st = FollowState::default();
-        for secs in 0..120 {
-            assert_eq!(step(&mut st, base, secs, true, true), FollowAction::None);
+        for secs in 0..600 {
+            assert_eq!(
+                step(&mut st, base, secs, secs.is_multiple_of(7), true),
+                FollowAction::None,
+                "默认不该主动断开（第 {secs} 秒）"
+            );
         }
     }
 
     #[test]
-    fn the_pc_takes_the_buds_back_once_it_starts_playing_again() {
+    fn idle_release_happens_only_when_the_seconds_are_configured() {
         let base = Instant::now();
         let mut st = FollowState::default();
-        // 先安静一拍（有了抢的资格），再开始放音
+        step_with_release(&mut st, base, 0, true, true, Duration::from_secs(30));
+        assert_eq!(
+            step_with_release(&mut st, base, 10, false, true, Duration::from_secs(30)),
+            FollowAction::None,
+            "安静 10 秒还不到设定值"
+        );
+        assert_eq!(
+            step_with_release(&mut st, base, 41, false, true, Duration::from_secs(30)),
+            FollowAction::Release,
+            "安静满 30 秒才让出去"
+        );
+    }
+
+    #[test]
+    fn once_the_phone_has_taken_the_link_the_pc_takes_it_back_when_it_plays() {
+        // 手机把耳机拿走了（链路断开），电脑开始放音 → 连回来。
+        let base = Instant::now();
+        let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
         assert_eq!(
             step(&mut st, base, 2, true, false),
@@ -1349,6 +1390,16 @@ mod follow_tests {
             "第一拍还不动"
         );
         assert_eq!(step(&mut st, base, 4, true, false), FollowAction::Steal);
+    }
+
+    #[test]
+    fn a_quiet_pc_does_not_fight_over_the_link() {
+        // 耳机被手机拿走、电脑根本没在放音 → 一直不抢。
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        for secs in 0..300 {
+            assert_eq!(step(&mut st, base, secs, false, false), FollowAction::None);
+        }
     }
 
     #[test]

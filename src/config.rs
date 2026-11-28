@@ -85,6 +85,11 @@ pub struct Config {
     /// 跟着音频走: 电脑开始放音就把耳机连过来, 电脑空闲一段时间就让给手机
     /// (AirPods 只会连着一边, 想让"谁在放就归谁"只能由这边主动连接/断开)。
     pub follow_audio: bool,
+    /// 电脑安静多久之后主动断开、把耳机让出去；0 = 永不主动断开（默认）。
+    ///
+    /// AirPods 一次只连一台设备，默认一直连着电脑：手机要接的时候由手机那边
+    /// 拿走（我们检测到断链就不去抢），电脑再放音时才算"该连回来"。
+    pub idle_release_secs: u64,
 }
 
 impl Default for Config {
@@ -109,6 +114,7 @@ impl Default for Config {
             mono: false,
             autoconnect: true,
             follow_audio: true,
+            idle_release_secs: 0,
         }
     }
 }
@@ -354,6 +360,11 @@ fn apply_text(cfg: &mut Config, text: &str) {
                     cfg.follow_audio = on;
                 }
             }
+            "idle_release_secs" => {
+                if let Ok(secs) = v.trim().parse::<u64>() {
+                    cfg.idle_release_secs = secs;
+                }
+            }
             _ => {}
         }
     }
@@ -429,6 +440,10 @@ pub fn set_autoconnect(on: bool) -> std::io::Result<()> {
 
 pub fn set_follow_audio(on: bool) -> std::io::Result<()> {
     set("follow_audio", &on.to_string())
+}
+
+pub fn set_idle_release_secs(secs: u64) -> std::io::Result<()> {
+    set("idle_release_secs", &secs.to_string())
 }
 
 pub fn set_mic_source(on: bool) -> std::io::Result<()> {
