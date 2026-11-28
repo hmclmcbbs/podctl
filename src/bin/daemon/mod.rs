@@ -1365,10 +1365,9 @@ mod follow_tests {
     }
 
     #[test]
-    fn the_default_config_hands_the_buds_over_after_a_short_quiet() {
-        // 手机没法从握着手链路的电脑那里"抢"，只能等电脑放手 ——
-        // 默认 20 秒没放音就让出去。
-        assert_eq!(podctl::config::Config::default().idle_release_secs, 20);
+    fn the_default_config_never_releases_the_link() {
+        // 用户要求"电脑不要断开"：默认永不主动放手，链路一直握着。
+        assert_eq!(podctl::config::Config::default().idle_release_secs, 0);
     }
 
     #[test]

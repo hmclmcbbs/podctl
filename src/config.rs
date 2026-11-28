@@ -87,9 +87,12 @@ pub struct Config {
     pub follow_audio: bool,
     /// 电脑安静多久之后主动断开、把耳机让出去（秒）；0 = 永不主动断开。
     ///
-    /// AirPods 一次只连一台设备，电脑握着链路时手机**连不上** —— 手机没法和
-    /// 插在电脑上的耳机抢。所以默认 20 秒没放音就放手，手机就能接过去；
-    /// 电脑一开始放音又会连回来。设 0 = 一直连着、永不主动放手。
+    /// 默认 0 = 电脑**永不主动断开**，一直保持连接（用户要求的行为）。
+    ///
+    /// 代价：AirPods 一次只连一台设备，苹果又只在自家设备间自动切换，所以
+    /// 耳机挂在电脑上时手机是抢不走的 —— 要交给手机得手动 `podctl
+    /// disconnect`（或点托盘里的「断开连接」）。想让电脑安静时自动让位，
+    /// 把它设成秒数即可。
     pub idle_release_secs: u64,
 }
 
@@ -115,7 +118,7 @@ impl Default for Config {
             mono: false,
             autoconnect: true,
             follow_audio: true,
-            idle_release_secs: 20,
+            idle_release_secs: 0,
         }
     }
 }
