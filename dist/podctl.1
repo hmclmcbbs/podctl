@@ -137,15 +137,14 @@ List paired AirPods on this adapter.
 BlueZ trusted/auto-connect flag.
 .TP
 .BI "follow-audio, follow " "on|off"
-Take the link back whenever the PC plays. By default the PC holds the link and
-never drops it on its own. An iPhone cannot take the buds away from a PC that
-holds the link, so handing them over means disconnecting: \fBpodctl
-disconnect\fR (the tray's disconnect item) also drops BlueZ's Trusted flag, or
-the adapter would reconnect within seconds. As soon as the PC plays again the
-link is taken back; each playback session is attempted at most three times, so
-a phone that is playing is not paged over and over. \fBidle_release_secs\fR in
-the config makes the PC yield after that many idle seconds (0, the default,
-never yields).
+Hand the buds to whoever is playing. An iPhone cannot take them from a PC
+that holds the link \- Apple only switches between its own devices \- so the
+PC has to yield: after 8 seconds with no audio at all it disconnects (a paused
+player gets 2 minutes, since a pause usually means more is coming), and it
+drops BlueZ's Trusted flag, or the adapter would reconnect within seconds and
+snatch them back. When the PC plays again the link is taken back at once, and
+retried every 3 seconds up to 12 times. \fBidle_release_secs\fR and
+\fBpaused_release_secs\fR in the config set those two delays; 0 never yields.
 .TP
 .BR icloud " [" status "|" import " " file "|" on "|" off "]"
 Apple pairing keys and auto-connect. The magic IRK/enc key from an iCloud

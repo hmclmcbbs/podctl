@@ -85,15 +85,17 @@ pub struct Config {
     /// 跟着音频走: 电脑开始放音就把耳机连过来, 电脑空闲一段时间就让给手机
     /// (AirPods 只会连着一边, 想让"谁在放就归谁"只能由这边主动连接/断开)。
     pub follow_audio: bool,
-    /// 电脑安静多久之后主动断开、把耳机让出去（秒）；0 = 永不主动断开。
+    /// 电脑**完全没有声音**（没有任何播放流）多久之后把耳机让出去（秒）。
     ///
-    /// 默认 0 = 电脑**永不主动断开**，一直保持连接（用户要求的行为）。
-    ///
-    /// 代价：AirPods 一次只连一台设备，苹果又只在自家设备间自动切换，所以
-    /// 耳机挂在电脑上时手机是抢不走的 —— 要交给手机得手动 `podctl
-    /// disconnect`（或点托盘里的「断开连接」）。想让电脑安静时自动让位，
-    /// 把它设成秒数即可。
+    /// 这是"电脑 → 手机"唯一可行的做法：耳机一次只连一台设备，苹果又只在
+    /// 自家设备间自动切换，手机没法从电脑手里抢，只能电脑主动放手。
+    /// 0 = 永不放手。
     pub idle_release_secs: u64,
+    /// 播放器还开着但一直暂停时，多久之后放手（秒）。
+    ///
+    /// 比上一条长：暂停通常意味着"还要接着看"，不该立刻断掉；但也不能太长，
+    /// 否则暂停着想把耳机交给手机时要等太久。0 = 不放手。
+    pub paused_release_secs: u64,
 }
 
 impl Default for Config {
@@ -120,7 +122,8 @@ impl Default for Config {
             // 手机那边永远抢不过它。
             autoconnect: false,
             follow_audio: true,
-            idle_release_secs: 0,
+            idle_release_secs: 8,
+            paused_release_secs: 120,
         }
     }
 }
@@ -371,6 +374,11 @@ fn apply_text(cfg: &mut Config, text: &str) {
                     cfg.idle_release_secs = secs;
                 }
             }
+            "paused_release_secs" => {
+                if let Ok(secs) = v.trim().parse::<u64>() {
+                    cfg.paused_release_secs = secs;
+                }
+            }
             _ => {}
         }
     }
@@ -450,6 +458,10 @@ pub fn set_follow_audio(on: bool) -> std::io::Result<()> {
 
 pub fn set_idle_release_secs(secs: u64) -> std::io::Result<()> {
     set("idle_release_secs", &secs.to_string())
+}
+
+pub fn set_paused_release_secs(secs: u64) -> std::io::Result<()> {
+    set("paused_release_secs", &secs.to_string())
 }
 
 pub fn set_mic_source(on: bool) -> std::io::Result<()> {

@@ -314,6 +314,22 @@ pub fn sink_running_for(addr: &str) -> bool {
     sink_state_for(addr) == Some(true)
 }
 
+/// 电脑上有没有**用户的**播放流（哪怕暂停着）。
+///
+/// 用来区分"播放器还开着、只是暂停了"和"什么都没开"：后者可以立刻把耳机
+/// 让出去，前者要宽容得多。podctl 自己的 EQ 链路流不算 —— 它一直挂在那儿。
+#[must_use]
+pub fn has_any_streams() -> bool {
+    let Ok(out) = pactl(&["list", "sink-inputs"]) else {
+        return false;
+    };
+    // 每条流是一个 "Sink Input #<id>" 段。我们自己的 EQ 链路（
+    // "AirPods EQ (预设名)"）不算用户的播放。
+    out.split("Sink Input #")
+        .skip(1)
+        .any(|block| !block.contains("AirPods EQ"))
+}
+
 /// 电脑上是否有任何一路输出正在出声（不管是不是耳机）。
 ///
 /// 耳机没连着的时候用它判断"电脑这边是不是在放音"：只有真的在放，才值得

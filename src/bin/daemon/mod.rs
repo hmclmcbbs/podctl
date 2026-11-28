@@ -110,11 +110,15 @@ struct FollowState {
 }
 
 /// 连续几轮看到放音才动手，躲开提示音那种一两秒的响动。
-const STEAL_TICKS: u32 = 2;
+///
+/// 1 拍 = 2 秒即可：用户已经明确"电脑一放音就该连回来"，早点动手更跟手。
+const STEAL_TICKS: u32 = 1;
 /// 两次尝试连接之间至少隔这么久。
-const RETRY_EVERY: Duration = Duration::from_secs(10);
+///
+/// BlueZ 自己一次 paging 就要十几秒，这个间隔只是防止排队堆积。
+const RETRY_EVERY: Duration = Duration::from_secs(3);
 /// 一轮放音最多试几次，免得一直敲手机那扇门。
-const MAX_ATTEMPTS: u32 = 3;
+const MAX_ATTEMPTS: u32 = 12;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FollowAction {
@@ -621,8 +625,16 @@ impl Daemon {
             if !cfg.follow_audio {
                 continue;
             }
-            let release_after =
-                (cfg.idle_release_secs > 0).then(|| Duration::from_secs(cfg.idle_release_secs));
+            // 完全没有声音 → 很快让位；播放器开着只是暂停 → 等久一点。
+            let any_streams = tokio::task::spawn_blocking(podctl::audio::has_any_streams)
+                .await
+                .unwrap_or(true);
+            let secs = if any_streams {
+                cfg.paused_release_secs
+            } else {
+                cfg.idle_release_secs
+            };
+            let release_after = (secs > 0).then(|| Duration::from_secs(secs));
             let snap = self.snapshot().await;
             // 适配器的 Trusted 一开着, 它看到耳机就自己连回来 —— 手机抢不到
             // 的就是它。跟随音频模式下由我们决定连接, 所以把它按下去。
@@ -1379,9 +1391,16 @@ mod follow_tests {
     }
 
     #[test]
-    fn the_default_config_never_releases_the_link() {
-        // 用户要求"电脑不要断开"：默认永不主动放手，链路一直握着。
-        assert_eq!(podctl::config::Config::default().idle_release_secs, 0);
+    fn the_default_config_releases_only_after_a_real_silence() {
+        // 电脑 → 手机只能靠电脑放手（手机抢不走），所以"完全没声音"8 秒后
+        // 让位；播放器只是暂停则等 2 分钟，免得看视频中途断掉。
+        let cfg = podctl::config::Config::default();
+        assert_eq!(cfg.idle_release_secs, 8);
+        assert_eq!(cfg.paused_release_secs, 120);
+        assert!(
+            cfg.paused_release_secs > cfg.idle_release_secs,
+            "暂停要比彻底安静宽容得多"
+        );
     }
 
     #[test]
@@ -1407,12 +1426,7 @@ mod follow_tests {
         let base = Instant::now();
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
-        assert_eq!(
-            step(&mut st, base, 2, true, false),
-            FollowAction::None,
-            "第一拍还不动"
-        );
-        assert_eq!(step(&mut st, base, 4, true, false), FollowAction::Steal);
+        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1442,8 +1456,7 @@ mod follow_tests {
         }
         // 音乐停了以后又响起，才允许抢
         step(&mut st, base, 61, false, false);
-        step(&mut st, base, 63, true, false);
-        assert_eq!(step(&mut st, base, 65, true, false), FollowAction::Steal);
+        assert_eq!(step(&mut st, base, 63, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1452,23 +1465,22 @@ mod follow_tests {
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
         let mut steals = 0;
-        // 一直连不上：每 10 秒一次，最多 3 次
+        // 一直连不上：每 3 秒一次，最多 12 次
         for secs in 0..200 {
             if step(&mut st, base, secs, true, false) == FollowAction::Steal {
                 steals += 1;
             }
         }
-        assert_eq!(steals, 3, "一轮放音最多试 3 次，别一直敲手机的门");
+        assert_eq!(steals, 12, "一轮放音最多试 12 次就罢手");
     }
 
     #[test]
-    fn a_short_notification_does_not_steal_the_buds() {
+    fn even_one_tick_of_audio_is_enough_to_reach_for_the_buds() {
+        // 曾经要求连响两拍才动手（躲提示音），但用户要"跟手"，现在一拍就走：
+        // 连接本身要十几秒，真抢不到也没损失。
         let base = Instant::now();
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
-        // 只响了一拍就停了
-        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 4, false, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 6, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::Steal);
     }
 }
