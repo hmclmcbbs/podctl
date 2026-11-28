@@ -344,6 +344,11 @@ pub fn local_playback_running() -> bool {
         if block.contains("AirPods EQ") {
             return false;
         }
+        // 系统提示音（"message-new-instant.oga" 这类）不算"用户要听东西":
+        // 我们自己的"已断开"通知就是它, 会立刻把刚交出去的耳机再抢回来。
+        if block.contains("/usr/share/sounds/") {
+            return false;
+        }
         !block
             .lines()
             .any(|line| line.trim().eq_ignore_ascii_case("Corked: yes"))

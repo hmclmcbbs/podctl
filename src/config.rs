@@ -122,8 +122,8 @@ impl Default for Config {
             // 手机那边永远抢不过它。
             autoconnect: false,
             follow_audio: true,
-            idle_release_secs: 2,
-            paused_release_secs: 3,
+            idle_release_secs: 1,
+            paused_release_secs: 2,
         }
     }
 }

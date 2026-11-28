@@ -107,6 +107,9 @@ struct FollowState {
     last_attempt: Option<Instant>,
     /// 这一轮音频已经试过几次连接了。
     attempts: u32,
+    /// 上一次自己让位的时刻。让位后短暂"冷静期"内不再抢回 ——
+    /// 断链瞬间 PipeWire 会把暂停的播放器短暂 uncork, 那是假信号。
+    last_release: Option<Instant>,
 }
 
 /// 连续几轮看到放音才动手。
@@ -120,6 +123,8 @@ const STEAL_TICKS: u32 = 3;
 const RETRY_EVERY: Duration = Duration::from_secs(3);
 /// 一轮放音最多试几次，免得一直敲手机那扇门。
 const MAX_ATTEMPTS: u32 = 12;
+/// 自己让位之后的"冷静期"：这段时间内无论看到什么都不要再抢回来。
+const RELEASE_GRACE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FollowAction {
@@ -159,13 +164,20 @@ fn follow_action(
                 .is_some_and(|t| now.duration_since(t) >= after)
         {
             st.idle_since = None;
-            // 保持 armed: 这是"没人放音"的正常让位, 一旦恢复播放应当立刻抢回。
+            // 保持 armed: 这是"没人放音"的正常让位, 一旦恢复播放应当抢回;
+            // 但先冷静几秒 —— 断链的瞬间 PipeWire 会把暂停的播放器短暂
+            // uncork, 那个假信号会把刚交出去的耳机立刻抢回来。
+            st.last_release = Some(now);
             return FollowAction::Release;
         }
         return FollowAction::None;
     }
+    let settled = st
+        .last_release
+        .is_none_or(|t| now.duration_since(t) >= RELEASE_GRACE);
     if playing
         && st.armed
+        && settled
         && st.playing >= STEAL_TICKS
         && st.attempts < MAX_ATTEMPTS
         && st
@@ -1394,8 +1406,8 @@ mod follow_tests {
         // 电脑 → 手机只能靠电脑放手（手机抢不走），所以"完全没声音"8 秒后
         // 让位；播放器只是暂停也只等 3 秒 —— 用户要的就是"切得快"。
         let cfg = podctl::config::Config::default();
-        assert_eq!(cfg.idle_release_secs, 2);
-        assert_eq!(cfg.paused_release_secs, 3);
+        assert_eq!(cfg.idle_release_secs, 1);
+        assert_eq!(cfg.paused_release_secs, 2);
         assert!(
             cfg.paused_release_secs > cfg.idle_release_secs,
             "暂停要比彻底安静宽容得多"
@@ -1432,25 +1444,48 @@ mod follow_tests {
     }
 
     #[test]
-    fn resuming_right_after_our_own_release_takes_the_buds_back_at_once() {
-        // 我们自己因为"没声音"让位之后, 不应该失去抢连资格 —— 用户一恢复
-        // 播放就要立刻连回来, 否则体验上"慢得离谱"。
+    fn resuming_after_the_cool_down_takes_the_buds_back() {
+        // 自己让位之后保持抢连资格（不用再等一次"安静"），过了冷静期就能
+        // 在连续 3 拍内抢回来。
         let base = Instant::now();
         let mut st = FollowState::default();
         step_with_release(&mut st, base, 0, true, true, Duration::from_secs(3));
-        // 安静第一拍只启动计时
         assert_eq!(
             step_with_release(&mut st, base, 4, false, true, Duration::from_secs(3)),
-            FollowAction::None
+            FollowAction::None,
+            "安静第一拍只启动计时"
         );
         assert_eq!(
             step_with_release(&mut st, base, 8, false, true, Duration::from_secs(3)),
             FollowAction::Release
         );
-        // 让位后链路断开, 恢复播放后连响 3 拍就抢
-        assert_eq!(step(&mut st, base, 9, true, false), FollowAction::None);
-        step(&mut st, base, 10, true, false);
-        assert_eq!(step(&mut st, base, 11, true, false), FollowAction::Steal);
+        // 冷静期结束后恢复播放
+        assert_eq!(step(&mut st, base, 14, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 15, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 16, true, false), FollowAction::Steal);
+    }
+
+    #[test]
+    fn right_after_handing_off_the_pc_keeps_its_hands_off_for_a_moment() {
+        // 断链瞬间 PipeWire 会把暂停的播放器 uncork 一两秒, 我们自己还会放
+        // 一声"已断开"的提示音 —— 这些都算假信号, 冷静期内一律不抢。
+        let base = Instant::now();
+        let mut st = FollowState::default();
+        step_with_release(&mut st, base, 0, false, true, Duration::from_secs(3));
+        assert_eq!(
+            step_with_release(&mut st, base, 4, false, true, Duration::from_secs(3)),
+            FollowAction::Release
+        );
+        // 让位后 1~4 秒里全是假信号
+        for t in 5..=8 {
+            assert_eq!(
+                step(&mut st, base, t, true, false),
+                FollowAction::None,
+                "冷静期内不能抢 ({t}s)"
+            );
+        }
+        // 冷静期过后, 只要真的还在放, 连响够 3 拍就抢
+        assert_eq!(step(&mut st, base, 10, true, false), FollowAction::Steal);
     }
 
     #[test]
