@@ -142,7 +142,7 @@ that holds the link \- Apple only switches between its own devices \- so the
 PC has to yield: as soon as the audio stops it disconnects (a paused
 player gets 2 seconds), and it
 drops BlueZ's Trusted flag, or the adapter would reconnect within seconds and
-snatch them back. When the PC plays again the link is taken back after three seconds of continuous playback (a one-second blob right after the hand-off is ignored), and
+snatch them back. When the PC plays again the link is taken back within a second (three seconds of continuous playback right after a hand-off, so the transient that follows it is ignored), and
 retried every 3 seconds up to 12 times. \fBidle_release_secs\fR and
 \fBpaused_release_secs\fR in the config set those two delays; 0 never yields.
 .TP

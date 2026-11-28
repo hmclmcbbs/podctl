@@ -175,10 +175,13 @@ fn follow_action(
     let settled = st
         .last_release
         .is_none_or(|t| now.duration_since(t) >= RELEASE_GRACE);
+    // 冷静期外（链路早就断了 / 用户刚按下播放）第一拍就动手；冷静期内
+    // 才要求连响 3 拍，用来滤掉让位瞬间的假信号。
+    let required = if settled { 1 } else { STEAL_TICKS };
     if playing
         && st.armed
         && settled
-        && st.playing >= STEAL_TICKS
+        && st.playing >= required
         && st.attempts < MAX_ATTEMPTS
         && st
             .last_attempt
@@ -672,12 +675,13 @@ impl Daemon {
                 .unwrap_or(false)
             };
 
-            let act = {
+            let (act, attempts_now) = {
                 let mut st = match self.follow.lock() {
                     Ok(g) => g,
                     Err(p) => p.into_inner(),
                 };
-                follow_action(&mut st, playing, connected, Instant::now(), release_after)
+                let act = follow_action(&mut st, playing, connected, Instant::now(), release_after);
+                (act, st.attempts)
             };
 
             match act {
@@ -686,9 +690,14 @@ impl Daemon {
                     link::release_for_other_device(&self).await;
                 }
                 FollowAction::Steal => {
-                    info!("电脑在放音, 把耳机从手机那边连过来");
-                    link::restore_trust(&self).await;
-                    let _ = link::bt_connect(&self).await;
+                    info!(attempt = attempts_now, "电脑在放音, 把耳机从手机那边连过来");
+                    // 连接可能被 BlueZ 的 paging 拖十几秒, 不能卡住这个循环
+                    // (否则让位判断也跟着停摆)。
+                    let d = Arc::clone(&self);
+                    tokio::spawn(async move {
+                        link::restore_trust(&d).await;
+                        let _ = link::bt_connect(&d).await;
+                    });
                 }
                 FollowAction::None => {}
             }
@@ -1437,10 +1446,9 @@ mod follow_tests {
         let base = Instant::now();
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
-        // 要连响 3 拍才算"真的在放音"（1 秒的假信号不算）
-        assert_eq!(step(&mut st, base, 1, true, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 2, true, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 3, true, false), FollowAction::Steal);
+        // 冷静期之外（链路早就断了）第一拍就动手 —— 手机那边一放完, 我们
+        // 这边最迟 1 秒就开始连。
+        assert_eq!(step(&mut st, base, 1, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1459,10 +1467,8 @@ mod follow_tests {
             step_with_release(&mut st, base, 8, false, true, Duration::from_secs(3)),
             FollowAction::Release
         );
-        // 冷静期结束后恢复播放
-        assert_eq!(step(&mut st, base, 14, true, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 15, true, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 16, true, false), FollowAction::Steal);
+        // 冷静期（5 秒）结束后恢复播放：第一拍就抢
+        assert_eq!(step(&mut st, base, 14, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1513,11 +1519,9 @@ mod follow_tests {
                 "电脑一直在放音 + 用户刚断开 → 不能抢回来"
             );
         }
-        // 音乐停了以后又响起，才允许抢（要连响 3 拍）
+        // 音乐停了以后又响起，才允许抢（第一拍就动手）
         step(&mut st, base, 61, false, false);
-        step(&mut st, base, 63, true, false);
-        step(&mut st, base, 64, true, false);
-        assert_eq!(step(&mut st, base, 65, true, false), FollowAction::Steal);
+        assert_eq!(step(&mut st, base, 63, true, false), FollowAction::Steal);
     }
 
     #[test]
@@ -1536,14 +1540,12 @@ mod follow_tests {
     }
 
     #[test]
-    fn a_one_tick_blip_does_not_steal_the_buds() {
-        // 断开瞬间 PipeWire 会把暂停的播放器短暂 uncork 一秒 —— 这种假信号
-        // 绝不能把刚交给手机的耳机又抢回来。
+    fn outside_the_cool_down_speed_wins_over_filtering() {
+        // 冷静期之外, 一声响动就足够让我们去连 —— 用户要的是"立刻连回来"。
+        // 假信号只在"刚让位"那几秒出现, 那种情况由 RELEASE_GRACE 挡住。
         let base = Instant::now();
         let mut st = FollowState::default();
         step(&mut st, base, 0, false, false);
-        assert_eq!(step(&mut st, base, 1, true, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 2, false, false), FollowAction::None);
-        assert_eq!(step(&mut st, base, 3, true, false), FollowAction::None);
+        assert_eq!(step(&mut st, base, 1, true, false), FollowAction::Steal);
     }
 }
