@@ -93,8 +93,8 @@ pub struct Config {
     pub idle_release_secs: u64,
     /// 播放器还开着但一直暂停时，多久之后放手（秒）。
     ///
-    /// 比上一条长：暂停通常意味着"还要接着看"，不该立刻断掉；但也不能太长，
-    /// 否则暂停着想把耳机交给手机时要等太久。0 = 不放手。
+    /// 比"什么都没开"长一点：暂停不一定代表看完，留一点缓冲；但也不能太长，
+    /// 否则暂停后想把耳机交给手机要干等。0 = 不放手。
     pub paused_release_secs: u64,
 }
 
@@ -123,7 +123,7 @@ impl Default for Config {
             autoconnect: false,
             follow_audio: true,
             idle_release_secs: 8,
-            paused_release_secs: 120,
+            paused_release_secs: 20,
         }
     }
 }
