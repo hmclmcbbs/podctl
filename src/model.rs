@@ -366,6 +366,12 @@ pub struct DeviceState {
     pub aap_linked: bool,
     pub in_ear: InEar,
     pub case_lid_open: Option<bool>,
+    /// 两只耳机是不是都还在盒子里（来自 BLE 广播）。
+    ///
+    /// `None` = 不知道（没收到广播 / 刚连上）。这是"耳机没打开就别自动连"
+    /// 的依据：盖子合上之后广播会停，最后一条广播留下的值就是它们的状态。
+    #[serde(default)]
+    pub buds_in_case: Option<bool>,
     pub press_counts: PressCounts,
     pub settings: PodSettings,
     pub audio: AudioState,

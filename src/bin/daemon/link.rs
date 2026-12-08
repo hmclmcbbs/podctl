@@ -79,6 +79,8 @@ pub async fn run(daemon: Arc<Daemon>) {
                 let cached_aap = s.aap_linked;
                 let cached_in_ear = s.in_ear;
                 let cached_lid = s.case_lid_open;
+                // 连上了 = 耳机不在盒子里, 这个判断作废。
+                s.buds_in_case = None;
                 let cached_presses = s.press_counts.clone();
                 let cached_settings = s.settings.clone();
                 let mut cached_info = s.info.clone();
@@ -98,6 +100,7 @@ pub async fn run(daemon: Arc<Daemon>) {
                 s.in_ear = cached_in_ear;
                 s.info = cached_info;
                 s.case_lid_open = cached_lid;
+                s.buds_in_case = None;
                 s.press_counts = cached_presses;
                 s.settings = cached_settings;
                 // Capabilities are sticky: one bad `bluetoothctl` poll

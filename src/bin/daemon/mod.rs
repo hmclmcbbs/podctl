@@ -141,6 +141,11 @@ enum FollowAction {
 }
 
 /// 「谁在放音就归谁」的决策（纯函数，便于测试）。
+/// 允许去抢耳机吗？（`None` = 不知道，按允许处理，别把人卡死）
+fn steal_allowed(buds_in_case: Option<bool>) -> bool {
+    buds_in_case != Some(true)
+}
+
 fn follow_action(
     st: &mut FollowState,
     playing: bool,
@@ -692,7 +697,11 @@ impl Daemon {
                     Ok(g) => g,
                     Err(p) => p.into_inner(),
                 };
-                let act = follow_action(&mut st, playing, connected, Instant::now(), release_after);
+                let mut act =
+                    follow_action(&mut st, playing, connected, Instant::now(), release_after);
+                if act == FollowAction::Steal && !steal_allowed(snap.buds_in_case) {
+                    act = FollowAction::None;
+                }
                 (act, st.attempts)
             };
 
@@ -839,6 +848,16 @@ impl Daemon {
         let prev = std::mem::replace(&mut s.in_ear, in_ear);
         Self::touch(&mut s);
         Some(prev)
+    }
+
+    /// 记录"两只耳机是否都还在盒子里"（来自 BLE 广播）。
+    pub async fn update_buds_in_case(&self, in_case: bool) {
+        let mut s = self.state.write().await;
+        if s.buds_in_case == Some(in_case) {
+            return;
+        }
+        s.buds_in_case = Some(in_case);
+        Self::touch(&mut s);
     }
 
     /// Record lid state. Returns `Some(open)` only on an edge so callers
@@ -1361,7 +1380,7 @@ async fn audio_set_latency(d: &Daemon, ms: i32) -> Response {
 
 #[cfg(test)]
 mod follow_tests {
-    use super::{FollowAction, FollowState, follow_action};
+    use super::{FollowAction, FollowState, follow_action, steal_allowed};
     use std::time::{Duration, Instant};
 
     /// 走一拍：`at` 是相对于基准时刻的秒数。默认 `release_after = None`
@@ -1511,6 +1530,14 @@ mod follow_tests {
         }
         // 冷静期过后, 只要真的还在放, 立刻抢
         assert_eq!(step(&mut st, base, 15, true, false), FollowAction::Steal);
+    }
+
+    #[test]
+    fn buds_lying_in_a_closed_case_are_left_alone() {
+        // 用户反馈: 耳机没打开（还在盒子里）就被自动连上了。
+        assert!(!steal_allowed(Some(true)), "在盒子里就不许抢");
+        assert!(steal_allowed(Some(false)), "拿出来了才能连");
+        assert!(steal_allowed(None), "状态未知时按允许处理");
     }
 
     #[test]
