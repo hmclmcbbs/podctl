@@ -146,6 +146,14 @@ fn steal_allowed(buds_in_case: Option<bool>) -> bool {
     buds_in_case != Some(true)
 }
 
+/// 耳机是不是躺在合着的盒子里（装了没用）。
+///
+/// 盖着盒子、两只都没戴在耳朵上 —— 这时它们连着电脑纯属占坑: 手机用不了,
+/// 还白白耗电。看到这种状态就放手。
+fn parked_in_case(snap: &podctl::model::DeviceState) -> bool {
+    snap.case_lid_open == Some(false) && !snap.in_ear.any_in_ear()
+}
+
 fn follow_action(
     st: &mut FollowState,
     playing: bool,
@@ -701,6 +709,17 @@ impl Daemon {
                     follow_action(&mut st, playing, connected, Instant::now(), release_after);
                 if act == FollowAction::Steal && !steal_allowed(snap.buds_in_case) {
                     act = FollowAction::None;
+                }
+                // 躺在合着的盒子里的耳机: 放手, 别占着坑。
+                if act == FollowAction::None
+                    && connected
+                    && parked_in_case(&snap)
+                    && st
+                        .connected_since
+                        .is_none_or(|t| t.elapsed() >= HOLD_AFTER_CONNECT)
+                {
+                    act = FollowAction::Release;
+                    st.last_release = Some(Instant::now());
                 }
                 (act, st.attempts)
             };
@@ -1380,7 +1399,7 @@ async fn audio_set_latency(d: &Daemon, ms: i32) -> Response {
 
 #[cfg(test)]
 mod follow_tests {
-    use super::{FollowAction, FollowState, follow_action, steal_allowed};
+    use super::{FollowAction, FollowState, follow_action, parked_in_case, steal_allowed};
     use std::time::{Duration, Instant};
 
     /// 走一拍：`at` 是相对于基准时刻的秒数。默认 `release_after = None`
@@ -1530,6 +1549,34 @@ mod follow_tests {
         }
         // 冷静期过后, 只要真的还在放, 立刻抢
         assert_eq!(step(&mut st, base, 15, true, false), FollowAction::Steal);
+    }
+
+    #[test]
+    fn a_link_that_sits_in_a_closed_case_is_given_up() {
+        use podctl::model::{DeviceState, EarStatus, InEar};
+        // 盖子关着 + 两只都没戴 → 装着没用
+        let mut snap = DeviceState {
+            case_lid_open: Some(false),
+            in_ear: InEar {
+                primary: EarStatus::OutOfEar,
+                secondary: EarStatus::Unknown,
+            },
+            ..DeviceState::default()
+        };
+        assert!(parked_in_case(&snap), "盒子里躺着就该放手");
+
+        // 戴在耳朵上（盖子关着很正常）→ 不能放手
+        snap.in_ear.primary = EarStatus::InEar;
+        assert!(!parked_in_case(&snap), "戴着的时候不许放手");
+
+        // 盖子开着 → 可能在用, 不动
+        snap.in_ear.primary = EarStatus::OutOfEar;
+        snap.case_lid_open = Some(true);
+        assert!(!parked_in_case(&snap), "盖开着先不动");
+
+        // 不知道盖子状态 → 不动
+        snap.case_lid_open = None;
+        assert!(!parked_in_case(&snap), "状态未知不贸然放手");
     }
 
     #[test]
